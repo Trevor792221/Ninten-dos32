@@ -1,55 +1,72 @@
-# XS-1: external storage on the keyboard port
+# XS-1: external storage on the tape jacks
 
 **Status: draft spec, nothing built yet.** This branch
 (`hardware/external-storage`) holds the hardware and protocol design. The
 ROM side (a driver and a new drive in the shell) comes after the board has
 been tried on a real console.
 
-XS-1 is a small board that plugs into the expansion port, where the Family
-BASIC keyboard goes. It has its own microcontroller and a microSD card.
-Ninten-dos 32 sends it commands (list, open, read, write, delete) and it
-looks the file up on the card and sends the data back. It is its own device:
-it doesn't need the nesp32 and doesn't use the nesp32's line.
+XS-1 is a small board of its own (a Raspberry Pi Pico and a microSD card)
+that plugs into the Family BASIC keyboard's **data recorder jacks** with two
+audio cables, where the tape recorder would go. Nothing is wired to the
+console, the expansion port or the nesp32. Ninten-dos 32 sends it commands
+(list, open, read, write, delete) as a tone on the SAVE jack, and XS-1 looks
+the file up on its card and plays the answer back into the LOAD jack.
+
+The signal back to the console is the one NESOS's `vidin` already reads on
+real hardware (Turbo), or its faster Half signal once that has been proven.
+XS-1 makes it from a timer instead of a sound card, so its edges are exact.
+
+The first version of this spec put XS-1 on the expansion port's `$4016` /
+`$4017` lines. It is in this branch's history (commit `fb9e774`).
 
 ![Wiring diagram](wiring.svg)
 
 ## Contents
 
-1. [What it has to live with](#1-what-it-has-to-live-with)
+1. [What the jacks give us](#1-what-the-jacks-give-us)
 2. [Hardware](#2-hardware)
-3. [The link: how bits move](#3-the-link-how-bits-move)
-4. [Frames](#4-frames)
-5. [Commands](#5-commands)
-6. [The card](#6-the-card)
-7. [Ninten-dos 32 side](#7-ninten-dos-32-side)
-8. [Firmware outline](#8-firmware-outline)
-9. [Bring-up and tests](#9-bring-up-and-tests)
-10. [Open questions](#10-open-questions)
+3. [Signals](#3-signals)
+4. [A session](#4-a-session)
+5. [Packets](#5-packets)
+6. [Commands](#6-commands)
+7. [The card](#7-the-card)
+8. [Ninten-dos 32 side](#8-ninten-dos-32-side)
+9. [Firmware outline](#9-firmware-outline)
+10. [Bring-up and tests](#10-bring-up-and-tests)
+11. [Open questions](#11-open-questions)
 
-## 1. What it has to live with
+## 1. What the jacks give us
 
-The keyboard port's lines are already shared, and the design follows from
-that:
-
-| Line | Who already uses it | XS-1 |
+| Jack | Console side | Direction |
 |---|---|---|
-| OUT0 (`$4016` bit 0) | controller 1 latch, keyboard row reset, tape out, **nesp32 serial out** (rests high, `OUT0_MARK`) | never used, only watched |
-| OUT1 (`$4016` bit 1) | keyboard column select (only ever raised with OUT2 high) | **data, console → XS-1** |
-| OUT2 (`$4016` bit 2) | keyboard matrix enable, tape read enable | **must be low** while XS-1 talks (keyboard and tape off) |
-| `$4017` read strobe (/OE2) | controller port 2 (**nesp32 serial in**), keyboard reads | **clock**: one read = one step |
-| `$4017` D0 | nesp32 | never used |
-| `$4017` D1–D4 | keyboard keys | **data, XS-1 → console** (4 bits per read) |
-| `$4016` D1 | tape in | never used |
+| SAVE | `$4016` bit 0 (OUT0) written as a level, out through the keyboard's tape circuit | console → XS-1 |
+| LOAD | in through the keyboard's tape circuit: high-passed at about 800 Hz, turned into a level, read on `$4016` bit 1 while bit 2 is 1 | XS-1 → console |
 
-Every write to `$4016` in Ninten-dos 32 (the pad read, `kbd_probe`, the
-keyboard scan, tape, the nesp32 code) keeps OUT1 low whenever OUT2 is low. So
-**OUT1 rising while OUT2 is low** never happens by accident, and XS-1 uses it
-as its wake-up.
+What that means for the design:
 
-With OUT2 low the keyboard matrix is switched off, so the keyboard isn't
-trying to drive D1–D4 when XS-1 does. To be safe anyway, the keyboard's D1–D4
-go through a 2-to-1 switch (U3) on the XS-1 board, and only one side drives
-the console at a time.
+* **Half duplex.** One cable each way, but the console can't time an incoming
+  signal while it is writing one, so the two take turns.
+* **Edges, not levels.** The LOAD input is AC-coupled, so a level that stays
+  put fades away. Everything is sent as whole square-wave cycles whose
+  lengths carry the bits, as the tape format and `vidin` do. The console
+  times half cycles and adds their halves, so a signal that arrives inverted
+  or lopsided still reads right.
+* **`$4016` bit 2 stays 1 for the whole session.** On a real keyboard,
+  switching the recorder input off and on again leaves it reading wrong for
+  about a millisecond while the capacitor recharges. Emulators don't show
+  this. NESOS v1.10 fixed `vidin`, `tload` and `CLOAD` for it: the B-button
+  check now strobes the pad with `$05` / `$04` instead of `$01` / `$00`, and
+  only every 16th time. **Ninten-dos 32 still has v1.7's `tape_cancel`**,
+  which writes `$01` then `$00`, so its `tload` is likely to miss on a real
+  keyboard until that fix is brought over (section 8).
+* **OUT0 is shared.** It is also the controller latch and the nesp32's
+  serial line, so the SAVE jack carries pad strobes and nesp32 traffic all the
+  time. XS-1 only takes a request that starts with a leader, a sync and a good
+  header. The nesp32 sees a request as noise, the same as it sees `tsave`.
+* **The console counts cycles.** Like `tsave`, `tload` and `vidin`, the
+  driver keeps the NMI off while it sends or listens, so the task switcher,
+  the screen updates and the clock wait. The clock is put right by the
+  nesp32's resync once a minute.
 
 ## 2. Hardware
 
@@ -57,175 +74,175 @@ the console at a time.
 
 | Ref | Part | Why |
 |---|---|---|
-| U1 | Raspberry Pi Pico (RP2040) | PIO state machines answer the read strobe in nanoseconds, no interrupt timing to worry about; cheap; USB for flashing |
-| U2 | 74LVC125 (or 74LVC245), powered at 3.3 V | brings OUT0, OUT1, OUT2, /OE2 from 5 V down to 3.3 V (LVC inputs are 5 V-tolerant) |
-| U3 | 74HCT157, powered at 5 V | picks which side drives `$4017` D1–D4: the keyboard (S = 0) or the Pico (S = 1). HCT inputs read the Pico's 3.3 V as a 1, and its outputs are full 5 V |
-| J1 | connector to the console | Famicom 15-pin layout; on an NES, wire it to the 48-pin edge (table below) or plug in through the adapter the tape interface already uses |
-| J2 | pass-through connector | same layout as J1, for the Family BASIC keyboard / data recorder adapter |
+| U1 | Raspberry Pi Pico (RP2040) | its PIO measures incoming edges and makes outgoing ones to 8 ns, so XS-1 adds no timing wobble; USB for power and flashing |
+| U2 | MCP6561 comparator (3.3 V, push-pull) | turns the SAVE tone into clean edges for the Pico |
+| J1, J2 | 3.5 mm jacks (or cables wired straight in) | SAVE in, LOAD out |
 | J3 | microSD socket or module (SPI, 3.3 V) | the storage |
-| D1 | 1N5817 Schottky | console +5 V into the Pico's VSYS, so USB and the console can both power it |
-| R1–R4 | 10 kΩ to +5 V | hold the keyboard side of U3 at "nothing pressed" when no keyboard is plugged into J2 |
-| C | 0.1 µF at each chip and J3, 10 µF on +5 V | decoupling |
+| C1, C2 | 1 µF | block DC both ways |
+| R1, R2 | 100 kΩ | bias the SAVE signal to mid-supply |
+| R5 | 1 MΩ | comparator hysteresis, so noise doesn't make extra edges |
+| R3, R4 | 3.3 kΩ, 1 kΩ | divide the Pico's 3.3 V edges to about 0.8 V p-p for LOAD, about what a phone's headphone output gave `vidin` (2.2 kΩ for about 1 V) |
+| SW1 | push button | optional: on its own, says hello on the LED; later, picks a file for plain `tload` (section 11) |
+| D | the Pico's LED | on while a file is open for writing or a card write is pending |
+| S1 | DPDT switch, two more jacks | optional: hand the jacks to a real data recorder instead |
 
-The microSD module should be a bare 3.3 V one (or have its 5 V regulator
-bypassed), since it runs from the Pico's 3V3 pin.
+The comparator's reference input sits at the same bias as the signal, through
+100 kΩ and 1 µF, so the threshold follows the signal's middle. The microSD
+module should be a bare 3.3 V one (or have its regulator bypassed), since it
+runs from the Pico's 3V3 pin.
 
 ### Pins
 
-| Signal | Famicom DA-15 | NES 48-pin | Pico |
-|---|---|---|---|
-| +5V | 15 | 1, 48 | VSYS through D1 |
-| GND | 1 | 2, 47 | GND |
-| OUT0 | 12 | 43 | GP7 (through U2, watch only) |
-| OUT1 | 11 | 44 | GP4 (through U2) |
-| OUT2 | 10 | 45 | GP5 (through U2) |
-| /OE2 (`$4017` read) | 9 | 11 (and 17) | GP6 (through U2) |
-| `$4017` /D1 | 7 | 20 | U3 1Y ← 1B ← GP0 |
-| `$4017` /D2 | 6 | 15 | U3 2Y ← 2B ← GP1 |
-| `$4017` /D3 | 5 | 16 | U3 3Y ← 3B ← GP2 |
-| `$4017` /D4 | 4 | 18 | U3 4Y ← 4B ← GP3 |
-| U3 select S | | | GP8 |
-| SD MISO / CS / SCK / MOSI | | | GP16 / GP17 / GP18 / GP19 |
-| status LED | | | GP25 (on the Pico) |
+| Signal | Pico |
+|---|---|
+| SAVE edges in (U2 out) | GP2 |
+| LOAD edges out (to R3) | GP3 |
+| SD MISO / CS / SCK / MOSI | GP16 / GP17 / GP18 / GP19 |
+| button | GP15 (to GND, internal pull-up) |
+| LED | GP25 (on the Pico) |
+| power | USB (VBUS) |
 
-Pin numbers are from the nesdev wiki's "Expansion port" page. Every other
-J1 pin goes straight to the same J2 pin. On an NES the wiki marks pins 16
-and 18 (/D3, /D4) as conditional, so check with a meter that they reach the
-board. The tape interface's keyboard wiring already uses them, so they
-probably do.
+## 3. Signals
 
-The joypad data lines are inverted on their way to the CPU. **A line pulled
-low reads as 1.** XS-1 puts out the nibble inverted so the CPU reads it as
-sent. Nothing attached reads as 0.
+### XS-1 → console: `vidin`'s modulation
 
-## 3. The link: how bits move
+What NESOS has measured (tools/vidstream.py makes the audio, src/vidin.s
+reads it):
 
-Every exchange is a run of `$4017` reads, and each read does two things:
+| Signal | Raw bit rate | Where it has worked |
+|---|---|---|
+| Fast | about 6,300 bit/s | real hardware |
+| **Turbo** | about 12,000 bit/s (1.5 KB/s) | **real hardware**: video start to finish, 199 packets good, 5 lost |
+| Half, 2-sample steps | about 17,500 bit/s | the emulator only (135 good, 0 bad); replaced |
+| **Half**, 1-sample steps | about 24,000 bit/s at 48 kHz (3 KB/s) | simulated console (clean with ±3 CPU cycles of wobble per edge) and the emulator (0–6 % lost); **not tried on hardware** |
 
-* **XS-1 → console:** the CPU reads 4 bits on D1–D4 (`$4017` bits 1–4).
-* **console → XS-1:** XS-1 samples OUT1 on the read strobe's falling edge,
-  which gives it one bit. The console sets OUT1 with a `$4016` write before
-  the read.
+Higher audio sample rates don't make it faster: the limit is the console,
+about 34 CPU cycles per step plus the reader's work after each edge. The link
+test passed tones up to about 16 kHz on hardware, so the jack and the circuit
+have room to spare.
 
-After the strobe rises again, XS-1 puts the next nibble on the lines. The
-console decides the pace: there is no timing to keep, only the order of
-reads. The only rule is to leave at least 2 CPU cycles between a `$4016`
-write and the `$4017` read after it (the OUT lines are updated every APU
-cycle).
+XS-1 uses the same packet shape as `vidin` (leader, sync, training, header,
+payload, Fletcher sum) and the same symbols, but it times each half cycle in
+CPU cycles instead of rounding to audio samples:
+
+* **Turbo:** first half at least 100 CPU cycles, second at least 64, step D
+  at least 68, split between the halves (at PAL speed, the slowest). 2 bits
+  a cycle.
+* **Half:** each half on its own is B + kD (k = 0–3), 4 bits a cycle; first
+  half B at least 90 CPU cycles, second at least 48, and D about 34
+  (the 1-sample step at 48 kHz).
+* **Leader and sync stay the Fast ones** (5.5 kHz leader, 1.6 kHz sync), so
+  the console finds a packet the same way at every speed. A Half packet's
+  sync is the 16-step one, as in `vidin`.
+* The console learns B and D from each packet's training cycles, so it reads
+  XS-1 at whatever speed XS-1 chooses, NTSC or PAL.
+
+The Pico's edges have no audio chain behind them (no sound card, no
+resampling, no lossy codec), which is the clean, wired, lossless connection
+Half needs. XS-1 starts with Turbo, and `HELLO` (section 6) moves a session
+to Half once bring-up shows it holds.
+
+### Console → XS-1: the same symbols, sent on OUT0
+
+The console writes OUT0 with cycle-counted delays, as `tsave` does, using the
+Turbo symbols to start with. The Pico times every edge to well under a
+microsecond, so it can read them without training; the training cycles are
+sent anyway, so the console can pick its own B and D.
+
+**This direction hasn't been measured.** The SAVE jack goes through the
+keyboard's output circuit, which the link test didn't cover. Bring-up step 2
+(section 10) is a link test the other way: the console plays the tone sweep
+on OUT0 and XS-1 measures it. Until then, plan on Turbo's rate.
+
+### What a transfer costs
+
+From the raw rates and the packet overheads above (128 Fast leader cycles,
+training, header, a 0.18 ms leader cycle), for one 512-byte block, the size of
+a program slot:
+
+| | Turbo | Half |
+|---|---|---|
+| a 512-byte block from the card | about 0.4 s | about 0.2 s |
+| the whole 4.5 KB `C:\` disk | about 4 s | about 2 s |
+
+plus each request on the way out, which is a few bytes except for `WRITE`.
+These are worked out, not measured. Storage packets are much longer than
+video's, so less of the airtime goes to leaders than the 30–50 % video loses.
+
+## 4. A session
 
 ```mermaid
 sequenceDiagram
     participant C as Console (6502)
     participant X as XS-1 (Pico)
-    Note over C: lock: NMI skips the nesp32,<br/>keyboard scan and probe
-    C->>X: $4016 = %011 (OUT1 up, OUT2 low): wake
-    Note over X: switch U3 to the Pico, arm the PIO
-    C->>X: $4016 = %001, wait 20 µs
-    loop request: 8 reads per byte
-        C->>X: $4016 = OUT1 bit (OUT0 high, OUT2 low)
-        C->>X: LDA $4017 (strobe: XS-1 samples OUT1)
+    Note over C: NMI off, $4016 = $05 (bit 2 on), wait 2 ms
+    C->>X: SAVE: leader, sync, training, header, request, sum
+    Note over C: straight to listening (vid_sync), 300 ms limit
+    X-->>C: LOAD: leader while it works (busy)
+    X-->>C: sync, training, leader, sync, header, leader, sync, reply, sum
+    alt more blocks
+        C->>X: next request
+    else done
+        Note over C: $4016 = OUT0_MARK, NMI on
     end
-    loop while busy
-        C->>X: LDA $4017
-        X-->>C: nibble 0 (busy)
-    end
-    X-->>C: nibbles A, 5 (ready)
-    loop reply: 2 reads per byte, high nibble first
-        C->>X: LDA $4017
-        X-->>C: nibble
-    end
-    Note over X: whole reply read: U3 back to the keyboard
-    Note over C: unlock
 ```
 
-### Session rules
+1. **Start.** The console turns the NMI off and writes `$05` to `$4016`:
+   recorder input on, OUT0 high. It waits 2 ms for the input to settle. From
+   here to the end of the session every `$4016` write keeps bit 2 set,
+   including the B-button checks (`$05` / `$04`, as NESOS's `vid_cancel`).
+2. **Request.** The console sends one request packet on OUT0 (section 5).
+3. **Listen.** At once it starts hunting for a leader on `$4016` bit 1, the
+   way `vid_sync` does. No leader within 300 ms means XS-1 isn't there, or the
+   request was lost: send it again, up to 3 times.
+4. **Busy.** XS-1 starts its leader as soon as the request checks out, and
+   keeps it going while it reads the card. So the console calibrates while it
+   waits, and a slow card costs leader time, not a timeout. XS-1 keeps the
+   leader to 250 ms at most; past that it sends a reply with status
+   `IOERR`.
+5. **Reply.** One reply packet. A bad sum, or a lost sync or header, means
+   the console sends the same request again with the same sequence number.
+6. **Next or end.** For a multi-block copy the console goes straight on to
+   the next request, with the NMI still off. At the end it writes `OUT0_MARK`
+   to `$4016` and turns the NMI back on.
 
-1. **Lock.** The console sets `xs_busy`. While it is set, the NMI skips
-   `net_poll` (the nesp32), the keyboard scan and `kbd_probe`, since they all
-   write `$4016` or read `$4017`. The controller-1 read stays as it is: it
-   only touches OUT0 and `$4016`.
-2. **Wake.** With OUT2 low and OUT0 high, write `$03` (OUT1 up), wait at least
-   20 µs, write `$01` (OUT1 down), wait at least 20 µs. On the rising edge
-   XS-1 switches U3 to itself and starts counting strobes.
-3. **Request.** Bytes go most significant bit first, 8 reads each. The
-   nibbles read back during the request mean nothing and are thrown away.
-4. **Busy / ready.** After the request XS-1 shows nibble `0` (busy) while it
-   works. When the reply is ready it shows `A`, then `5`. The console reads a
-   nibble at a time until it sees `A`; the next one must be `5`. Busy and
-   "nothing there" look the same, so the console gives up after a time limit
-   (section 4).
-5. **Reply.** Bytes go high nibble first, 2 reads each.
-6. **End.** When the last reply byte has been read, XS-1 switches U3 back to
-   the keyboard and waits for the next wake. The console leaves `$4016` at
-   `OUT0_MARK` and clears `xs_busy`.
-7. **Watchdog.** If XS-1 sees no strobe for 5 ms in the middle of a session,
-   it drops the session and switches U3 back. A console reset in the middle
-   of a session is cleaned up this way.
+**The NMI stays off for the whole session.** Ninten-dos 32's NMI reads the pad
+with `$01` / `$00`, which would switch the input off between blocks, and its
+nesp32 exchange toggles OUT0, which goes straight out of the SAVE jack. The
+4.5 KB disk takes a few seconds, which is no worse than `tload`.
 
-### Driver core (6502)
+**XS-1 sends only when asked.** It never plays anything into LOAD on its
+own, so `tload` and `vidin` with a real recorder behind S1 are unaffected.
 
-```asm
-; Send A, MSB first: 8 reads.  OUT0 stays at mark, OUT2 low.
-xs_send:
-        sta xs_tmp
-        ldx #8
-@bit:   asl xs_tmp              ; next bit into C
-        lda #0
-        rol a                   ; A = bit
-        asl a                   ; to bit 1 (OUT1)
-        ora #OUT0_MARK
-        sta JOY1                ; OUT1 = bit
-        nop                     ; OUT lines change every 2 cycles
-        lda JOY2                ; strobe: XS-1 takes the bit
-        dex
-        bne @bit
-        rts
+## 5. Packets
 
-; Read a byte into A: 2 reads, high nibble first.
-xs_recv:
-        lda JOY2
-        and #$1E                ; bits 1-4
-        asl a
-        asl a
-        asl a                   ; to bits 4-7
-        sta xs_tmp
-        lda JOY2
-        and #$1E
-        lsr a                   ; to bits 0-3
-        ora xs_tmp
-        rts
+Both directions use `vidin`'s packet shape. Its header byte 0 is
+`type << 4 | length high`; types 1–3 are video (setup, spans, end), so XS-1
+uses 4 and 5.
+
+```text
+leader     64+ Fast cycles (console → XS-1: 16 are enough; the Pico
+           doesn't need to calibrate)
+sync, guard
+training   4 cycles of the shortest symbol, 4 of the longest
+leader     56 cycles (the console builds VTAB here: about 11,000 CPU cycles)
+sync, guard
+header     type << 4 | length high, length low, (the two added + $5A)
+leader     6 cycles
+sync, guard
+payload    length bytes, then the Fletcher sum: lo = sum of the bytes,
+           hi = sum of the running lo values
+trailer    2 leader cycles
 ```
 
-Rough speed from cycle counts: about 28 cycles a bit out (around 8 KB/s)
-and about 40 cycles a byte in (around 40 KB/s), before checksums and loop
-overhead. Even at a quarter of that, it's far faster than tape.
+| Type | Direction | Payload |
+|---|---|---|
+| 4 | console → XS-1 | request: command, sequence number, arguments (section 6) |
+| 5 | XS-1 → console | reply: status, sequence number, data |
 
-## 4. Frames
-
-### Request (console → XS-1)
-
-| Byte | Contents |
-|---|---|
-| 0 | `$A5` sync. XS-1 drops the session if this is wrong |
-| 1 | command (section 5) |
-| 2 | sequence number: the console adds 1 per request; XS-1 echoes it |
-| 3 | length *n* of the arguments, 0–255 |
-| 4 … 3+*n* | arguments |
-| last 2 | check: lo = sum of bytes 1 … 3+*n*, hi = sum of the running lo values (the same Fletcher sum as the tape blocks) |
-
-### Reply (XS-1 → console), after the `A` `5` ready nibbles
-
-| Byte | Contents |
-|---|---|
-| 0 | status (below) |
-| 1 | sequence number, echoed |
-| 2, 3 | length *m* of the data, lo then hi, 0–256 |
-| 4 … 3+*m* | data |
-| last 2 | check, as above, over bytes 0 … 3+*m* |
-
-If the check fails either way, the console sends the same request again with
-the same sequence number. XS-1 keeps its last reply, so a repeated `WRITE` is
-not done twice; it just sends the stored reply again.
+The largest payload is `vidin`'s VMAX, 766 bytes: room for a 512-byte block
+and its header bytes. XS-1 keeps its last reply, so a repeated request (same
+sequence number) gets the same reply again and a `WRITE` is never done twice.
 
 ### Status codes
 
@@ -235,122 +252,122 @@ not done twice; it just sends the stored reply again.
 | `$01` | NOCARD | no card, or the card can't be read |
 | `$02` | NOTFOUND | no such file |
 | `$03` | EXISTS | `CREATE` or `RENAME` onto a name in use |
-| `$04` | FULL | card full, or the directory is |
+| `$04` | FULL | card full, or the folder is |
 | `$05` | BADHANDLE | handle not open |
-| `$06` | BADCHECK | request check failed: send again |
 | `$07` | BADCMD | unknown command or bad arguments |
-| `$08` | IOERR | card error while reading or writing |
-| `$09` | READONLY | card's lock switch on, or file read-only |
+| `$08` | IOERR | card error, or the card took longer than 250 ms |
+| `$09` | READONLY | card locked, or file read-only |
 | `$0A` | BADNAME | name doesn't fit 8.3 |
 
-### Time limits (console side)
+A request with a bad sum gets no reply at all: the console's 300 ms limit
+covers it, and it sends again.
 
-| Wait | Limit |
-|---|---|
-| ready after a request | 250 ms (about 15 frames), then the console gives up: *not found* if it never answered `HELLO`, otherwise *timed out* |
-| retries on BADCHECK or a bad reply check | 3 |
+## 6. Commands
 
-## 5. Commands
-
-Names are 8.3, upper case, the same as on the disk (`NAME.NXE`). Offsets
-and sizes are little-endian, 3 bytes (files up to 16 MB). A handle is one
-byte; XS-1 keeps up to 4 open at once.
+Names are 8.3, upper case, 11 bytes with no dot (`GAME    NXE`), as on the
+disk. Offsets and sizes are little-endian, 3 bytes. A handle is one byte;
+XS-1 keeps up to 4 open.
 
 | Code | Command | Arguments | Reply data |
 |---|---|---|---|
-| `$01` | HELLO | protocol version (1) | version, firmware version (2), flags (bit 0 card in, bit 1 write-locked), free KB (3), max handles |
-| `$02` | DIR | first entry index (2) | up to 16 entries: name (11, space padded, no dot), size (3), attributes (1); empty if past the end |
+| `$01` | HELLO | protocol version (1), signals the ROM can read (bit 0 Turbo, bit 1 Half) | version, firmware version (2), flags (bit 0 card in, bit 1 locked), free KB (3), signal it will use from now on |
+| `$02` | DIR | first entry (2) | up to 32 entries: name (11), size (3), attributes (1); none past the end |
 | `$03` | STAT | name (11) | size (3), attributes (1), date (2, FAT format) |
 | `$04` | OPEN | mode (0 read, 1 read/write), name (11) | handle (1), size (3) |
-| `$05` | READ | handle, offset (3), count (1, 0 = 256) | the bytes, which can be fewer at the end of the file |
-| `$06` | WRITE | handle, offset (3), data (1–248 bytes) | new size (3) |
+| `$05` | READ | handle, offset (3), count (2, up to 512) | the bytes (fewer at the end of the file) |
+| `$06` | WRITE | handle, offset (3), data (up to 512 bytes) | new size (3) |
 | `$07` | CLOSE | handle | none |
-| `$08` | CREATE | size (3), name (11) | handle (1). The file is made at that size, zero-filled |
+| `$08` | CREATE | size (3), name (11) | handle (1); the file is zero-filled to that size |
 | `$09` | DELETE | name (11) | none |
 | `$0A` | RENAME | old name (11), new name (11) | none |
-| `$0B` | SETDATE | date (2), time (2), FAT format | none. Ninten-dos 32 sends its clock after `HELLO` so new files get the right date |
+| `$0B` | SETDATE | date (2), time (2), FAT format | none; the console sends its clock after `HELLO` so files get the right date |
 
-`WRITE` takes at most 248 bytes because the request's length byte also
-counts the handle and offset. Sending is the slow direction anyway, so the
-console writes in pieces.
+`HELLO` is always sent and answered in Turbo. Its reply says which signal XS-1
+will answer in from then on; if Half turns out to lose packets on a given
+console, a setting on the card (`/ND32/XS1.CFG`) holds XS-1 at Turbo.
 
-Formatting and folders are left out on purpose: the card is set up on a PC.
+Formatting and card folders are left out on purpose: the card is set up on a
+PC.
 
-## 6. The card
+## 7. The card
 
 * FAT32 (or FAT16), formatted on a PC.
-* XS-1 sees only the folder **`/ND32/`** on the card and makes it if it isn't
-  there. Anything else on the card is left alone.
+* XS-1 sees only the folder **`/ND32/`** and makes it if it isn't there.
+  Anything else on the card is left alone.
 * Long names and names that don't fit 8.3 aren't listed.
-* So a program can go on the card from a PC: copy `GAME.NXE` into `/ND32/`.
-* Writes go straight to the card, and a file is closed on `CLOSE`, on the
-  watchdog and when the card is pulled. Even so, wait for the LED to go out
-  before switching off after a write.
+* Programs go on from a PC: copy `GAME.NXE` into `/ND32/`.
+* Writes go to the card at once and a file is closed on `CLOSE`, after 2
+  seconds without a request, and when the card is pulled. Wait for the LED to
+  go out before switching off after a write.
 
-## 7. Ninten-dos 32 side
+## 8. Ninten-dos 32 side
 
-A sketch for the ROM work that comes later, not part of this branch's
-changes:
+A sketch for the ROM work that comes later, not part of this branch:
 
-* **A new drive, `D:\`.** `dir D:\` lists the card through `DIR`; `cp`
-  copies between `C:\` and `D:\`; `run D:\NAME` loads an NXE program from the
-  card straight into a program slot. Wherever `C:\` is the only drive that
-  can be written today, `D:\` would be too.
-* **`xs`** shows what `HELLO` says (found or not, card in, free space), as
-  `ver` does for the nesp32.
-* **Lock rules** go in `ext.s` next to the existing line rules: while
-  `xs_busy` is set the NMI skips `net_poll`, the keyboard scan and
-  `kbd_probe`. A long card write delays the nesp32's clock exchange by a
-  frame or two, and the clock's resync every minute covers that.
-* **Probe:** `HELLO` once at boot and whenever `D:\` is used while it isn't
-  there. No polling every frame.
-* The driver goes in a bank with room left. Its core (section 3) is under
-  100 bytes. With the frame code and the `D:\` commands, plan on 1–1.5 KB.
+* **Bring over NESOS v1.10's recorder-input fix first:** `tape_cancel` strobes
+  with `$05` / `$04` and checks B only every 16th time. It matters for
+  `tload` on its own, and XS-1's driver is built on the same rule.
+* **Bring over `vidin`'s reader** from NESOS (`vid_sync`, the training,
+  `vid_table` / VTAB, the byte readers for Turbo and Half), without the
+  picture code. Ninten-dos 32 is NESOS v1.7 and keeps v1.7's code at v1.7's
+  addresses, so this goes in as new code after it, like the other additions.
+* **A sender** for OUT0, built like `tape_write`: cycle-counted halves from a
+  table of symbol lengths.
+* **A new drive, `D:\`.** `dir D:\` lists the card; `cp` copies between
+  `C:\` and `D:\`; `run D:\NAME` loads an NXE program straight into a program
+  slot (one 512-byte block). **`xs`** prints what `HELLO` says.
+* `HELLO` once at boot is not a good idea here: it would turn the NMI off
+  for up to a second on every boot, with or without XS-1. Instead `D:\` says
+  hello the first time it's used.
 * The README and `RELEASE_NOTES.md` get a section once it's in a beta build.
 
-## 8. Firmware outline
+## 9. Firmware outline
 
 Pico C SDK (or Arduino-Pico), FatFs for the card.
 
-* **PIO program 1 (link):** waits for /OE2 to fall, samples OUT1 into the RX
-  FIFO, waits for it to rise, then pulls the next nibble from the TX FIFO onto
-  GP0–3 (inverted). If the TX FIFO is empty it outputs the busy nibble `0`.
-  DMA keeps the TX FIFO fed during a reply.
-* **Core 0:** watches for the wake edge (GPIO interrupt on GP4 rising while
-  GP5 is low), sets GP8, collects the request bits from the RX FIFO, checks
-  the frame, runs the command, queues the reply nibbles with `A` `5` in
-  front, then clears GP8 once all of them have been read.
-* **Core 1:** card work, so a slow card write never holds up the link.
-* **Watchdog:** a 5 ms timer, restarted on every strobe, ends a stuck session.
-* **LED:** on while a file is open for writing or a card write is pending.
+* **PIO, receive:** times every edge on GP2 against a 1 MHz count and pushes
+  the half-cycle lengths into a FIFO.
+* **PIO, send:** takes half-cycle lengths (in CPU-cycle units, converted to
+  the PIO's clock) and toggles GP3. DMA keeps it fed for a whole packet.
+* **Core 0:** finds leaders and syncs in the received halves, reads the
+  training and the packet, checks the header and the sum, runs the command,
+  then builds the reply as a list of half-cycle lengths. It drives the leader
+  while the card is busy.
+* **Core 1:** card work, so a slow write never stops the leader.
+* **CPU clock:** XS-1 times its symbols for a PAL console's slower clock, as
+  `vidstream.py` does, so one setting works on every console. From a request's
+  training it can tell NTSC from PAL and tighten them later.
 
-## 9. Bring-up and tests
+## 10. Bring-up and tests
 
-1. **Power only.** J1 in, no card: the Pico runs, U3 stays on the keyboard
-   side, and with a keyboard in J2 it still types (`kbd_probe` finds it).
-   With the nesp32 on port 2 the clock still syncs.
-2. **Loopback firmware.** The Pico answers every request with the request's
-   own bytes. A small test program sends patterns (`$00`, `$FF`, `$55`, `$AA`,
-   counting) thousands of times and counts errors.
-3. **Card.** `HELLO`, `DIR`, then read a file put on the card from a PC and
-   compare its CRC32 with the PC's.
-4. **Write.** Write files of 1, 248, 249 and 4,608 bytes (the whole `C:\`
-   disk), read them back on a PC.
-5. **Stress.** Copy while the nesp32 is syncing the clock and a background
-   task is running; pull the card in the middle of a write; reset the console
-   in the middle of a session. Nothing should hang, and after a pulled card
-   the next `HELLO` should say NOCARD.
-6. **Tape.** A tape save and load with XS-1 in line still works.
+1. **Loopback on the bench.** GP3 through the output stage into the input
+   stage: the Pico reads back its own packets.
+2. **Link test the other way.** A small console program plays `linktest`'s
+   tone sweep on OUT0; XS-1 measures each tone (frequency, skew, jitter, as
+   `linktest` prints them) and reports them back in Turbo or on USB serial.
+   This gives the console → XS-1 speed limit.
+3. **`vidin` against XS-1.** XS-1 plays a known `vidstream.py` packet
+   sequence in Turbo, then in Half, into a real console running NESOS `vidin`.
+   Its report (leaders, syncs, losses by stage) says whether Half holds on real
+   hardware with clean edges.
+4. **Echo firmware.** XS-1 answers each request with its own bytes. A test
+   program sends thousands of patterned packets and counts losses each way.
+5. **Card.** `HELLO`, `DIR`, then read a file put on the card from a PC and
+   compare its CRC32.
+6. **Write.** Write files of 1, 512, 513 and 4,608 bytes, check them on a PC.
+7. **Stress.** Pull the card mid-write, reset the console mid-session, leave
+   the nesp32 on port 2 the whole time: nothing should hang, and the nesp32
+   should ignore what goes out on OUT0.
 
-The emulator tests (`make test`) can get a model of XS-1 that answers at
-`$4016`/`$4017`, the same way the nesp32 link is tested.
+The emulator tests (`make test`) can get a model of XS-1 that plays packets
+into the recorder input, the way `tests/vidin_test.py` does in NESOS.
 
-## 10. Open questions
+## 11. Open questions
 
+* **Console → XS-1 speed**, until bring-up step 2 measures it.
+* **Half on real hardware**, bring-up step 3.
+* **Plain `tload` from XS-1.** With the button (or a small screen) XS-1 could
+  also play a chosen file in the tape format, for software that only knows
+  tape. Left for later.
 * **Drive letter.** `D:\` is a placeholder.
-* **Folders on the card.** Flat `/ND32/` for now. Ninten-dos 32's folders
-  map to the ROM, so card folders could come later as `D:\NAME\`.
-* **Board.** Perfboard first (as the tape interface was), then maybe a PCB
-  with the Pico's RP2040 on it directly.
-* **Famicom vs NES connector.** Which one J1 should be on the first build
-  depends on how the tape interface is wired to the NES.
+* **Board.** Perfboard first, as the tape interface was.
