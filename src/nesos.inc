@@ -1,0 +1,248 @@
+; ---------------------------------------------------------------------------
+; NESOS -- shared definitions
+; ---------------------------------------------------------------------------
+
+; ---- hardware --------------------------------------------------------------
+PPUCTRL   = $2000
+PPUMASK   = $2001
+PPUSTATUS = $2002
+OAMADDR   = $2003
+PPUSCROLL = $2005
+PPUADDR   = $2006
+PPUDATA   = $2007
+SQ1_VOL   = $4000
+SQ1_SWEEP = $4001
+SQ1_LO    = $4002
+SQ1_HI    = $4003
+SQ2_VOL   = $4004
+SQ2_SWEEP = $4005
+SQ2_LO    = $4006
+SQ2_HI    = $4007
+DMC_FREQ  = $4010
+OAMDMA    = $4014
+APUSTATUS = $4015
+JOY1      = $4016
+JOY2      = $4017
+
+MMC1_CTRL = $8000
+MMC1_CHR0 = $A000
+MMC1_CHR1 = $C000
+MMC1_PRG  = $E000
+NESOS_BANK = 6                  ; PRG bank of segments FONT, RODATA, SHELL
+DIAG_CHR_BANK = 2               ; PRG bank holding NES-Diag's CHR
+
+OAM       = $0200               ; sprite shadow, DMA'd every vblank
+
+; ---- controller bits (A is read first -> bit 7) ----------------------------
+BTN_A      = $80
+BTN_B      = $40
+BTN_SELECT = $20
+BTN_START  = $10
+BTN_UP     = $08
+BTN_DOWN   = $04
+BTN_LEFT   = $02
+BTN_RIGHT  = $01
+
+; ---- tasks -----------------------------------------------------------------
+MAX_TASKS  = 6                  ; 0 idle, 1 shell, 2 clock, 3-5 user
+FIRST_USER = 3
+TS_FREE    = 0
+TS_RUN     = 1
+TS_SLEEP   = 2
+SCRATCH    = 16                 ; bytes of zero page saved per task ($00-$0F)
+
+; ---- screen layout (tile rows/cols) ----------------------------------------
+SCREEN     = $6000              ; 32x30 nametable shadow in WRAM
+STATUS_ROW = 1
+WIDGET_ROW = 2
+RULE1_ROW  = 3
+TERM_TOP   = 4
+TERM_ROWS  = 18
+TERM_LEFT  = 1
+TERM_COLS  = 30
+RULE2_ROW  = 22
+KB_TOP     = 24
+KB_ROWS    = 4
+KB_COLS    = 14
+HINT_ROW   = 28
+
+; ---- key codes -------------------------------------------------------------
+KEY_BS     = $08
+KEY_NL     = $0A
+KEY_ENTER  = $0D
+KEY_SHIFT  = $0E
+
+; ---- filesystem (battery-backed WRAM) --------------------------------------
+FS_HDR     = $6400
+SET_MAGIC_AT = FS_HDR + 8       ; settings, in reserved header bytes
+SET_FLAGS  = FS_HDR + 9
+SET_MAGIC  = $5A
+SET_12H    = $01               ; SET_FLAGS: 12-hour clock
+FS_DIR     = $6410
+FS_FAT     = $6510
+FS_DATA    = $6600
+FS_NBLK    = 48
+FS_NDIR    = 16
+FS_BLKSZ   = 128
+FAT_END    = $FF
+FAT_FREE   = $FE
+FILEBUF    = $0400              ; 1 KB file/editor buffer in internal RAM
+FILEMAX    = $0400
+
+; ---- Family BASIC keyboard buffers (spare WRAM after the screen shadow) ----
+KBD_CUR    = $63C0              ; 18 nibbles (9 rows x 2 columns), 1 = held
+KBD_PREV   = $63D2
+KBQ        = $63E4              ; 8-entry ASCII queue
+
+; ---- shell buffers in spare WRAM after the filesystem -----------------------
+SCRIPTBUF  = $7E00              ; running script
+SCRIPTMAX  = 448
+PATBUF     = $7FC0              ; grep pattern
+LASTLINE   = $7FE0              ; previous command line (for "!")
+
+; ---- zero page -------------------------------------------------------------
+; $00-$0F  per-task scratch (saved/restored on every context switch)
+;          $00-$07 are clobbered by kernel calls, $08-$0F are task locals.
+ptr0      = $00
+ptr1      = $02
+tmp0      = $04
+tmp1      = $05
+tmp2      = $06
+tmp3      = $07
+local0    = $08
+local1    = $09
+local2    = $0A
+local3    = $0B
+local4    = $0C
+local5    = $0D
+
+; $10-$3F  kernel
+nmi_ptr   = $10
+nmi_tmp   = $12
+in_kernel = $13                 ; >0: scheduler must not switch tasks
+cur_task  = $14
+frame_lo  = $15
+frame_hi  = $16
+pad_cur   = $17
+pad_prev  = $18
+rep_timer = $19
+ppu_ctrl  = $1A
+ppu_mask  = $1B
+pal_req   = $1C                 ; task asks for a palette upload
+pal_now   = $1D                 ; NMI will upload palette this vblank
+plan_cnt  = $1E
+plan_scan = $1F
+fps       = $20
+region    = $21                 ; 0 NTSC, 1 PAL, 2 Dendy
+tick      = $22
+clk_sec   = $23
+clk_min   = $24
+clk_hour  = $25
+up_sec    = $26
+up_min    = $27
+up_hour   = $28                 ; 16 bit
+padq_head = $2A
+padq_tail = $2B
+sound_on  = $2C
+theme     = $2D
+sw_tmp    = $2E
+sw_next   = $2F
+fs_fresh  = $30                 ; set at boot when the disk was (re)formatted
+kbd_tmp   = $31                 ; Family BASIC keyboard driver (NMI only)
+kbd_nib   = $32
+kbd_idx   = $33
+kbd_mask  = $34
+kbd_shift = $35
+kbd_rnib  = $36                 ; auto-repeat: nibble, mask, key index, timer
+kbd_rmask = $37
+kbd_ridx  = $38
+kbd_rtime = $39
+kbq_head  = $3A
+kbq_tail  = $3B
+kbd_present = $3C               ; 1 while a Family BASIC keyboard answers
+post_cpu_id = $3D               ; set by the boot self test: 0 2A03, 1 6502
+
+; $40-$7F  shell
+term_col  = $40
+term_row  = $41
+kb_row    = $42
+kb_col    = $43
+kb_shift  = $44
+line_len  = $45
+ap        = $46                 ; argument parse index into linebuf
+num       = $47                 ; 16 bit
+num2      = $49                 ; 16 bit
+fsize     = $4B                 ; 16 bit
+op        = $4D
+cnt       = $4E
+idx       = $4F
+fptr      = $50                 ; 16 bit, filesystem data pointer
+fblk      = $52
+frem      = $53                 ; 16 bit
+fneed     = $55
+fprev     = $56
+fidx      = $57
+ffirst    = $58
+fcnt      = $59
+wc_words  = $5A                 ; 16 bit
+sh_ptr    = $5C                 ; 16 bit, script read pointer
+sh_rem    = $5E                 ; 16 bit, script bytes left
+sh_on     = $60                 ; 1 while a script runs
+rng       = $61                 ; 16 bit random state
+gtarget   = $63
+gtries    = $64
+plen      = $65
+boot_step = $66                 ; boot screen (boot.s)
+boot_fill = $67                 ; progress bar cells filled
+boot_goal_now = $68
+bios_sel  = $69                 ; BIOS screen (bios.s)
+bios_wait = $6A
+bios_btn  = $6B
+
+; $80-$FF  BASIC interpreter (basic.s)
+bp        = $80                 ; 16 bit, text pointer
+bcur      = $82                 ; 16 bit, current line number (0: direct)
+brun      = $84                 ; 1 while a program runs
+bsp       = $85                 ; stack pointer of the BASIC prompt
+brsp      = $86                 ; stack pointer of the run loop
+bgsp      = $87                 ; GOSUB depth
+bfsp      = $88                 ; FOR depth
+bdepth    = $89                 ; ( nesting
+bvsp      = $8A                 ; expression stack index
+bvar      = $8B                 ; variable being assigned (offset)
+bacc      = $8C                 ; 16 bit, expression value
+bt        = $8E                 ; 16 bit, left operand
+bvars     = $90                 ; A-Z, 16 bit each ($90-$C3)
+bmode     = $C4                 ; 1: "basic FILE", return to the shell
+bvstk     = $C5                 ; expression stack ($C5-$FF)
+
+; $E0-$FE  data recorder (tape.s).  Shares the top of the BASIC expression
+; stack, which is empty whenever a tape statement runs.
+thdr      = $E0                 ; 13-byte block header
+tsum      = $ED                 ; 16 bit, Fletcher sum
+tcnt      = $EF                 ; 16 bit, bytes or bits left
+tbyte     = $F1                 ; byte being shifted in or out
+tptr      = $F2                 ; 16 bit, data pointer
+twant     = $F4                 ; 8 bytes, name to load
+tlev      = $FC                 ; input level during a half cycle
+tcyc      = $FD                 ; first half of a bit
+tbit      = $FE                 ; bit threshold, scaled from the leader
+
+; ---- macros ----------------------------------------------------------------
+.macro YIELD
+        brk
+        .byte $00
+.endmacro
+
+.macro PRINT str
+        jsr print_inline
+        .byte str, 0
+.endmacro
+
+.macro LOCK
+        inc in_kernel
+.endmacro
+
+.macro UNLOCK
+        dec in_kernel
+.endmacro

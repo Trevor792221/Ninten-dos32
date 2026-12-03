@@ -1,0 +1,545 @@
+# NESOS
+
+A small preemptive multitasking operating system for the Nintendo Entertainment
+System / Famicom. It's written in 6502 assembly and built to run on original
+hardware.
+
+![NESOS running three background tasks while the shell is in use](docs/screenshot.png)
+
+## Downloads
+
+[![Download NESOS ROM](https://img.shields.io/badge/Download-NESOS%20ROM%20(.nes)-2ea44f?style=for-the-badge&logo=github)](https://github.com/Trevor792221/Claude/releases/latest/download/nesos.nes)
+[![Download the Family BASIC Android app](https://img.shields.io/badge/Download-Family%20BASIC%20app%20(.apk)-c8102e?style=for-the-badge&logo=android&logoColor=white)](https://github.com/Trevor792221/Claude/releases/latest/download/FamilyBASIC-English.apk)
+
+* **NESOS ROM:** run it in an emulator or on a flash cart.
+* **Android app:** a Famicom emulator with an on-screen Family BASIC
+  keyboard. It runs NESOS, and translates Family BASIC to English when you
+  give it your own Japanese v1.0 ROM.
+
+All versions are on the [Releases page](https://github.com/Trevor792221/Claude/releases).
+
+* **Preemptive multitasking.** Six task slots with round-robin scheduling on
+  every vblank. Each task has its own stack slice and its own zero-page context.
+  It also has `sleep`/`yield` system calls.
+* **Shell.** About 40 commands plus BASIC, including file management (create, edit,
+  copy, rename, search), shell scripts with an `autorun` file, task control,
+  a memory monitor, a calculator, a clock and a game. `help CMD` explains
+  any command.
+* **BASIC.** A small integer BASIC with `PRINT`, `IF`, `FOR`, `GOSUB`,
+  `INPUT` and controller input through `PAD()`. Programs are saved as
+  ordinary files, and `basic FILE` runs one from the shell or a script.
+* **Famicom Data Recorder.** Save files and BASIC programs to cassette
+  with the HVC-008, and load them back (`tsave`, `tload`, `CSAVE`, `CLOAD`).
+* **Filesystem.** A FAT-style filesystem kept in the cartridge's
+  battery-backed WRAM, so files survive power-off.
+* **On-screen keyboard.** Driven entirely by the standard controller.
+* **Famicom keyboard.** The Family BASIC keyboard (HVC-007) works for typing,
+  and it's detected automatically.
+* **Console driver.** A 30×18 scrolling terminal, a status bar with a clock,
+  per-task widgets and five colour themes, black and white by default.
+* **BIOS setup.** Hold SELECT + START at power-on to see the CPU, clock
+  speed, memory and self-test result, set the time and pick a 12- or
+  24-hour clock.
+* **Hardware diagnostics.** [NES-Diag](https://github.com/Trevor792221/NES-Diag)
+  is built into the cartridge. `diag`, or `diagnostics` in the BIOS setup,
+  restarts the console into it; RESET comes back to NESOS.
+* **Sound.** Key clicks, plus a background music task on the APU.
+
+## Building
+
+You need [cc65](https://cc65.github.io/) (`ca65`/`ld65`) and Python 3.
+
+```sh
+make            # -> build/nesos.nes
+make test       # needs: pip install cynes py65 numpy pillow
+```
+
+## Running on real hardware
+
+The ROM is a standard **MMC1 / SNROM** cartridge image (iNES mapper 1, NES 2.0
+header). It has these parts:
+
+| Part     | Size   | Notes |
+|----------|--------|-------|
+| PRG-ROM  | 128 KB | eight 16 KB banks: NES-Diag in 0-2, NESOS in 6-7; reset stub in every bank but 0 |
+| CHR-RAM  | 8 KB   | font is uploaded at boot |
+| PRG-RAM  | 8 KB   | battery-backed; holds the filesystem |
+
+* **Flash carts** such as the EverDrive N8 / N8 Pro, PowerPak or similar: copy
+  `build/nesos.nes` to the SD card and run it. Battery saves give you
+  persistent files.
+* **Reproduction / donor board:** use any SNROM board (for example NES-SNROM-0x,
+  or a Famicom equivalent). It needs 8 KB CHR-RAM and 8 KB battery-backed
+  WRAM.
+  * Burn the 128 KB PRG image, which is the `.nes` file minus its 16-byte
+    header, to a 27C010 or similar.
+  * On a larger EPROM (27C020…), repeat the 128 KB image to fill the chip.
+* **NTSC, PAL and Dendy** are all supported. The region is detected at boot
+  by timing a frame, and the clock runs at 60 or 50 Hz to match.
+* **Famicom expansion-port controllers** work as well as controller 1.
+* **Family BASIC keyboard (HVC-007).** Plug it into the Famicom expansion
+  port and type. See [Family BASIC keyboard](#family-basic-keyboard) below.
+
+### Hardware-correctness details
+
+* **PPU access only in vblank.**
+  * Tasks never touch PPU registers.
+  * They write a nametable shadow in WRAM and mark rows dirty.
+  * The NMI streams at most 3 rows per frame, or 1 row plus a full palette.
+  * The worst-case NMI is about 1775 CPU cycles, against an NTSC vblank of
+    about 2273. `tests/nmi_timing.py` checks this budget by counting cycles.
+* **Safe boot.**
+  * The PPU gets two vblanks to warm up.
+  * The APU frame IRQ and DMC IRQ are disabled.
+  * OAM DMA runs every frame.
+  * The CHR-RAM upload happens with rendering off.
+* **Power-on self test.** Every boot checks the hardware before the OS
+  starts, and the shell's first line reports the result
+  (`self test ok: CPU 2A03 RAM 10K`).
+  * **Internal RAM** (2 KB): every byte gets `$55` and `$AA`, then a unique
+    value per byte catches address-line faults. This test uses registers
+    only, because the RAM it tests can't be trusted yet.
+  * **Cartridge WRAM** (8 KB): the same `$55`/`$AA` test, but each byte is
+    saved and put back, so the files in battery-backed RAM are kept.
+  * **CPU**: nine groups of instruction tests (loads, ADC, SBC, shifts,
+    logic and BIT, compares, increment/decrement, addressing modes, stack and
+    subroutines) compare results and N/V/Z/C flags with known values. It
+    also tells a Ricoh 2A03 (no decimal mode) from a stock 6502; `ver` shows
+    which was found.
+  * On a failure, NESOS writes an error screen straight to the PPU, naming
+    the bad RAM page (e.g. `internal RAM error at $0300`) or the failed CPU
+    test, and halts.
+  * `tests/post_test.py` injects stuck bits, a dead address line, missing
+    WRAM and a broken ADC, and checks each one is caught.
+* **Robust MMC1 reset.**
+  * The reset stub and vectors are mirrored at the end of every PRG bank
+    except bank 0, so the cart boots whatever state the MMC1 powers up in.
+    Bank 0 holds NES-Diag's code and can't have one; it only shows at
+    `$C000` if the MMC1 powers up in PRG mode 2 with bank 0 selected.
+  * The stub turns off NMI first, because a Famicom's reset button doesn't
+    reset the PPU.
+  * `tests/mmc1_boot.py` boots the ROM from all 256 mapper power-on states,
+    apart from the 8 that put bank 0 at `$C000`.
+* **Stray interrupts are handled.** The IRQ handler acknowledges stray APU and
+  DMC interrupts. BRK, the yield system call, is told apart by the B flag.
+* **Mapper writes are safe.** Only plain `sta` instructions write to the MMC1,
+  never read-modify-write instructions.
+* **Filesystem integrity.**
+  * The filesystem is checked at mount: magic bytes plus FAT sanity. A
+    corrupt disk is reformatted.
+  * A directory entry's first byte is written last, so a power loss during a
+    save never leaves a half-written file.
+
+## Using it
+
+### Boot screen
+
+On screen the system is called NINTEN-DOS. At power-on it shows each boot
+stage as it goes, with a progress bar at the bottom of the screen:
+
+```
+NINTEN-DOS 1.0 starting up
+
+cpu ........ 2A03 ok
+ram ........ 2K ok
+wram ....... 8K ok
+video ...... NTSC 60Hz
+keyboard ... pad only
+disk ....... 6016 bytes free
+clock ...... started
+shell ...... ready
+
+ mounting the disk
+[################--------]  66%
+```
+
+* The CPU and RAM checks are the power-on self test. It runs before the
+  screen comes on, so the boot screen reports what it found.
+* The disk is mounted and the status-bar clock is started at their own
+  steps.
+* Each step is held for a moment so it can be read, and the whole boot takes
+  about 4.5 seconds. Then the screen clears and the shell starts.
+
+| Button  | Action                           |
+|---------|----------------------------------|
+| D-pad   | move on the on-screen keyboard (auto-repeat) |
+| A       | type the selected key            |
+| B       | backspace (auto-repeat)          |
+| START   | enter                            |
+| SELECT  | toggle shift (uppercase/symbols) |
+
+### BIOS setup
+
+Hold **SELECT + START** while the console powers on or resets, until the
+BIOS screen appears:
+
+```
+NINTEN-DOS BIOS SETUP
+
+cpu        Ricoh 2A03
+clock      1.79 MHz  NTSC
+ram        2048 bytes ok
+cart ram   8192 bytes ok
+self test  passed
+disk free  6016 bytes
+
+> hour     01 PM
+  minute   58
+  clock    12-hour
+  diagnostics
+  exit
+
+time now   01:58:00 PM
+```
+
+* Up and down choose an item. Left and right change the hour, the minute or
+  the clock format. START, or A on `exit`, carries on with the boot.
+* A on `diagnostics` restarts into NES-Diag, the same as the `diag` command
+  (see [Hardware diagnostics](#hardware-diagnostics)).
+* **Clock speed** is the CPU clock for the region found at boot: 1.79 MHz
+  (NTSC), 1.66 MHz (PAL) or 1.77 MHz (Dendy).
+* **RAM** shows the console's 2 KB and the cartridge's 8 KB with the result
+  of the power-on self test. If that test fails, the console stops at an
+  error screen before it gets this far.
+* **12- or 24-hour clock.** The choice is kept in battery-backed memory, so
+  it survives power-off and `format`. The status bar and the `time` command
+  use it. The time itself starts at midnight at every power-on, as the
+  cartridge has no real-time clock.
+
+### Hardware diagnostics
+
+The cartridge also carries [NES-Diag](https://github.com/Trevor792221/NES-Diag),
+a diagnostic ROM that tests the CPU, work RAM, PPU, APU and controller ports.
+Type `diag`, or pick `diagnostics` in the BIOS setup, to restart into it.
+It runs its power-on tests and shows the results; START opens its menu of
+interactive tests (controllers, colours, sprites, scrolling, sound). See
+NES-Diag's README for what each test does and its beep codes.
+
+* Press **RESET** to come back to NESOS. Files are kept: NES-Diag never
+  writes to the cartridge's WRAM, which is also switched off while it runs
+  (on MMC1B chips).
+* `diag` works like inserting the NES-Diag cartridge: its CHR is copied into
+  CHR-RAM, and the MMC1 is switched to 32 KB mode with NES-Diag's two banks
+  mapped. Its tests see the same hardware they would on its own NROM board,
+  including the CHR checksum and vertical mirroring.
+* To update it, replace `diag/nesdiag.nes` with a new NES-Diag build and run
+  `make`. `tools/mkdiag.py` checks that the image fits.
+
+### Family BASIC keyboard
+
+Plug the Family BASIC keyboard (HVC-007) into the Famicom's expansion port and
+type normally; NESOS detects it automatically. The controller and the
+on-screen keyboard keep working alongside it, and `ver` shows whether the
+keyboard was detected.
+
+| Key            | Action |
+|----------------|--------|
+| letters        | lowercase; hold SHIFT for uppercase |
+| SHIFT + number row | `! " # $ % & ' ( )` (the keycap legends) |
+| SHIFT + symbol | `[`→`{`  `]`→`}`  `;`→`+`  `:`→`*`  `@`→`` ` ``  `-`→`=`  `^`→`~`  `,`→`<`  `.`→`>`  `/`→`?`  `¥`→`\|` |
+| `¥`            | `\` |
+| RETURN         | enter |
+| DEL            | backspace |
+| SPACE          | space |
+
+Held keys auto-repeat. The keys F1–F8, KANA, GRPH, CTR, ESC, STOP, INS,
+CLR HOME and the arrow keys don't do anything yet.
+
+How the driver works:
+
+* **When it runs.** The matrix (9 rows × 2 columns × 4 keys) is scanned
+  every frame by the NMI. The scan happens after the vblank-critical PPU
+  work and takes about 2,700 cycles.
+* **Timing.** The driver follows the documented settle times: about 12
+  cycles after the reset write, and at least 50 cycles between selecting a
+  column and reading it.
+* **Presence check.** Each scan also checks that the keyless 10th row reads
+  all-released and that the disabled matrix reads zero. Scans showing 7 or
+  more keys held at once are rejected. Together these keep it quiet on an
+  NES, with a Zapper plugged in, or with nothing attached.
+* **Tests.** `tests/famikey_test.py` runs the driver against a model of the
+  keyboard's protocol, ported from the Mesen emulator.
+
+### Working with files
+
+```
+> new notes            create an empty file
+> edit notes           type lines; each one is added to the file
+* buy milk
+* call bob
+* .                    a lone "." saves (.q quits, .l lists, .d deletes last line)
+> cat notes            show it
+> echo hi > greeting   or write a one-line file directly (>> appends)
+```
+
+Files are kept in the cartridge's battery-backed RAM: up to 16 files, 6 KB in
+total, and 1 KB per file.
+
+### Commands
+
+Type `help` for the list, or `help CMD` for how to use one command.
+
+```
+Files
+  ls | dir             list files with sizes and free space
+  new FILE             create an empty file          (alias: touch)
+  edit FILE            open/create FILE; typed lines are appended
+                         .  save   .q quit   .l list   .d delete last line
+  cat FILE             show a file                   (alias: type)
+  echo TEXT            print text
+  echo TEXT > FILE     create/overwrite a file
+  echo TEXT >> FILE    append a line to a file
+  cp FROM TO           copy a file                   (alias: copy)
+  mv OLD NEW           rename a file                 (alias: ren)
+  rm FILE              delete a file                 (alias: del)
+  wc FILE              count lines, words and bytes
+  grep WORD FILE       show the lines that contain WORD
+  df                   free disk blocks
+  format yes           erase the disk
+
+Tasks and scripts
+  ps                   list tasks and their state
+  run PROG             start a background program: spin count tune ball
+  kill N               stop task N (2-5)
+  sh FILE              run each line of FILE as a command
+  wait N               pause N seconds (useful in scripts)
+
+Numbers
+  calc A op B          16-bit arithmetic: + - * / %
+  hex N                decimal to hex
+  dec N                hex to decimal
+  rand [N]             random number 0..N-1 (default 100)
+
+System
+  time [HH:MM]         show/set the clock, set in 24-hour time (there is no RTC,
+                         so set it after power-on, here or in the BIOS setup)
+  up | uptime          time since boot
+  mem ADDR             hex dump 64 bytes (I/O registers are skipped)
+  poke ADDR VAL        write a byte (RAM and WRAM only)
+  theme 0-4            black and white (default), green, white/blue, amber, ocean
+  snd                  toggle sound
+  ver                  system information
+  cls                  clear the terminal
+  reboot               warm restart (files are kept)
+  diag                 restart into the NES-Diag hardware test (RESET returns)
+  guess                guess-the-number game
+  !                    repeat the previous command
+
+BASIC
+  basic                start the BASIC prompt ( ] )
+  basic FILE           run a BASIC program, then return to the shell
+
+Data Recorder
+  tsave FILE           save a file to cassette
+  tload [FILE]         load FILE (or the next file) from cassette onto the disk
+```
+
+### BASIC
+
+`basic` starts a small integer BASIC. Type a line with a number to add it
+to the program, type just the number to delete that line, and type anything
+else to run it straight away. `bye` returns to the shell.
+
+```
+] 10 input "how many";n
+] 20 for i=1 to n
+] 30 ? i;" x 7 = ";i*7
+] 40 next
+] save times
+saved 67 bytes
+] run
+how many? 3
+1 x 7 = 7
+2 x 7 = 14
+3 x 7 = 21
+```
+
+| | |
+|---|---|
+| Statements | `PRINT` (or `?`), `LET`, `IF expr THEN line/statement`, `GOTO`, `GOSUB`, `RETURN`, `FOR v = a TO b [STEP c]`, `NEXT [v]`, `END`, `STOP`, `REM` (or `'`), `INPUT ["prompt";] v`, `CLS`, `POKE addr,value`, `WAIT frames` |
+| Commands | `RUN`, `LIST`, `NEW`, `SAVE name`, `LOAD name`, `CSAVE name`, `CLOAD [name]`, `BYE` |
+| Functions | `RND(n)` 0..n-1, `ABS(n)`, `PEEK(addr)`, `PAD(0)` controller 1 buttons (A=128 B=64 SELECT=32 START=16 up=8 down=4 left=2 right=1) |
+| Operators | `+ - * / %`, comparisons `= <> < <= > >=` (1 for true, 0 for false), parentheses |
+
+* Numbers are signed 16-bit integers, and the variables are the letters A-Z.
+* Several statements can go on one line, separated by `:`. In `PRINT`, `;`
+  joins items and `,` moves to the next 8-column tab stop. A `;` at the end
+  of a line leaves the cursor there.
+* Keywords and variables work in upper or lower case.
+* Press **SELECT** to stop a running program. B is left for games that read
+  `PAD(0)`.
+* A program can be up to 928 bytes. FOR loops nest 6 deep, GOSUBs 8 deep,
+  and parentheses (including function calls) 3 deep.
+* `POKE` only writes RAM and WRAM, and `PEEK` reads 0 from I/O registers.
+* A program is plain text, one numbered line per line, so `cat`, `edit` and
+  `cp` work on it too. Lines are limited to 27 characters by the input line.
+* `basic` with no file starts with an empty program, so `SAVE` before `BYE`.
+
+### Famicom Data Recorder
+
+The Famicom Data Recorder (HVC-008), or another cassette recorder, plugs
+into the two tape jacks on the Family BASIC keyboard: the save jack goes to
+the recorder's MIC input, and the load jack to its EAR output.
+
+* **Saving.** Start the recorder recording, then type `tsave FILE`. The
+  file goes onto the tape under its name. A 1 KB file takes about 8 seconds
+  (2 of them leader and gap).
+* **Loading.** Type `tload` and press PLAY. The next file on the tape is
+  loaded and saved to the disk under its own name. With `tload FILE`, other
+  files are skipped (`skipping NAME`) until FILE comes along. Press B to give
+  up waiting.
+* **From BASIC.** `CSAVE name` saves the program, and `CLOAD` or
+  `CLOAD name` loads one.
+* Errors are reported as `tape error` (the signal stopped) or
+  `checksum error` (the data was damaged).
+
+How it works:
+
+* **Signal.** Bit 0 of `$4016` drives the recorder, and the recorder comes
+  back on bit 1 of `$4016` while bit 2 is set (see the nesdev wiki's
+  "Family BASIC Data Recorder" page). A 0 bit is one 2 kHz cycle and a 1
+  bit is one 1 kHz cycle, sent most significant bit first.
+* **Decoding.** The reader times each half cycle and adds the two halves of
+  a bit together, so it doesn't matter whether the recorder inverts the
+  signal or stretches one half of it. Bits are lined up by a slower sync
+  cycle (about 667 Hz) after the leader, and the thresholds are scaled from
+  the leader as it plays. So the tape can run 12% fast or slow, which covers
+  tapes moved between NTSC, PAL and Dendy consoles.
+* **Block format.** A block is a leader tone and sync, a header (`NT`, the
+  name, the size and a header checksum), a short gap and sync, the data and
+  a Fletcher checksum.
+* **Timing.** The timing is done by counting CPU cycles, so NMI is off during
+  a transfer. The screen doesn't update, the other tasks and the clock pause,
+  and the Family BASIC keyboard isn't read while a transfer runs.
+* `tests/tape_test.py` records the signal `tsave` produces and plays it back
+  into the loader: at different speeds, inverted, with an uneven duty cycle,
+  with every edge smeared the way the playback filter can, with jitter, two
+  files in a row, damaged and cut short.
+* These are NESOS's own tapes. Tapes made by Family BASIC use a different
+  format and won't load.
+
+### Scripts
+
+A script is a file of commands, one per line; lines starting with `#` are
+comments. Run it with `sh FILE`, and press B to stop it. A script can be up to
+448 bytes, and scripts can't start other scripts.
+
+If a file named `autorun` exists, it runs at boot, which is a handy way to
+set the clock, pick a theme or start background programs. Hold any controller
+button while the console boots to skip it.
+
+```
+> edit autorun
+* theme 2
+* run spin
+* echo welcome back
+* .
+```
+
+### Background programs
+
+| Program | What it does |
+|---------|--------------|
+| `spin`  | spinner widget; sleeps between frames |
+| `count` | a busy loop that never yields. The shell stays responsive because the kernel preempts it. |
+| `tune`  | plays "Ode to Joy" on pulse channel 2 |
+| `ball`  | a sprite bouncing over the terminal |
+
+## Architecture
+
+```
+src/
+  header.s     NES 2.0 header
+  kernel.s     reset/boot, NMI, IRQ/BRK, scheduler, task API, pad driver,
+               clock, VRAM planner, sound
+  video.s      nametable shadow, text/number drawing, themes
+  console.s    terminal: putc, scroll, print helpers, cursor
+  keyboard.s   on-screen keyboard, getkey, readline
+  famikey.s    Family BASIC keyboard (HVC-007) driver
+  fs.s         NOSFS filesystem
+  programs.s   clock task + user programs
+  shell.s      command interpreter, parsing, command table + help text
+  boot.s       boot screen and progress bar
+  bios.s       BIOS setup screen, time formatting
+  commands.s   file tools (new cp mv wc grep), scripts/autorun, numbers, game
+  basic.s      BASIC interpreter
+  tape.s       Famicom Data Recorder driver
+  post.s       power-on self test (RAM and CPU)
+  data.s       font, tables, strings, palettes, music
+  diag.s       NES-Diag's banks and the code that starts it
+diag/nesdiag.nes  NES-Diag, built from Trevor792221/NES-Diag
+tools/mkfont.py   generates the 5x7 font + UI tiles (CHR)
+tools/mkdiag.py   checks diag/nesdiag.nes and writes its vectors
+tests/            emulator-driven end-to-end tests + hardware checks
+```
+
+### Memory map
+
+| Range         | Use |
+|---------------|-----|
+| `$0000-$000F` | per-task scratch zero page (swapped on context switch) |
+| `$0010-$003F` | kernel |
+| `$0040-$0065` | shell |
+| `$0080-$00FF` | BASIC: interpreter state, variables A-Z, expression stack. `$E0-$FD` is also the Data Recorder's (never both at once) |
+| `$0100-$01FF` | stack, split into 6 task slices (idle 24 B, shell 80 B, clock 32 B, 3 × user 40 B) |
+| `$0200-$02FF` | OAM shadow |
+| `$0300-$03FF` | task table, dirty-row flags, VRAM plan, input queue, palette, line buffer |
+| `$0400-$07FF` | 1 KB file/editor buffer (BASIC: program text, then GOSUB and FOR stacks from `$07A0`) |
+| `$6000-$63BF` | nametable shadow (32×30) |
+| `$63C0-$63EB` | Family BASIC keyboard scan buffers and character queue |
+| `$6400-$7DFF` | NOSFS: header (two reserved bytes hold the BIOS settings), 16-entry directory, 48-entry FAT, 48 × 128-byte blocks |
+| `$7E00-$7FFF` | running script (448 B), grep pattern, previous command line |
+| `$8000-$BFFF` | PRG bank 6: font, data, shell |
+| `$C000-$FFFF` | PRG bank 7: kernel, BASIC |
+
+PRG banks 0-1 hold NES-Diag's 32 KB of code and bank 2 its 8 KB of CHR.
+Banks 3-5 are empty.
+
+### Tasks and context switching
+
+The NMI runs once per frame:
+
+1. It does all the vblank-critical PPU work.
+2. It reads the controller, ticks the clock and wakes sleeping tasks.
+3. It plans which rows to send during the next vblank.
+4. It saves the interrupted task's registers, stack pointer and zero page
+   `$00-$0F`, then resumes the next runnable task.
+
+`BRK` takes the same path, so a task can yield or sleep at any point.
+Critical sections hold `in_kernel` so that the scheduler won't switch tasks
+while they run.
+
+| Slot | Task |
+|------|------|
+| 0    | idle |
+| 1    | shell |
+| 2    | status-bar clock |
+| 3-5  | user programs |
+
+## Testing
+
+`make test` covers four areas:
+
+* **End-to-end tests.** They boot the ROM in the [cynes](https://github.com/Youlixx/cynes)
+  emulator and type commands on the on-screen keyboard through emulated
+  controller input. Then they check the screen, the files and the tasks,
+  including persistence across reset and reboot.
+* **NMI timing.** `tests/nmi_timing.py` checks the NMI's vblank cycle budget.
+* **MMC1 power-on.** `tests/mmc1_boot.py` boots from every MMC1 power-on
+  state.
+* **Diagnostics.** `diag` and the BIOS `diagnostics` item must bring up
+  NES-Diag's results screen exactly as NES-Diag shows it on its own
+  cartridge, with all tests passed. RESET must come back to NESOS with the
+  files kept.
+* **BASIC.** Expressions, program flow, line editing, errors, `INPUT`,
+  breaking with SELECT, and `SAVE`/`LOAD`/`basic FILE`, typed through the
+  keyboard queue.
+* **Data Recorder.** `tests/tape_test.py` plays the recorded save signal
+  back into the loader under different conditions.
+* **Family BASIC keyboard.** `tests/famikey_test.py` runs the driver against
+  a model of the keyboard. The end-to-end suite also feeds characters through
+  the keyboard queue into the shell.
+* **ROM layout.** It checks the ROM layout and header.
+
+These tests run on emulators and simulators. Before relying on NESOS, try it
+on your own console and cartridge.
