@@ -1,3 +1,49 @@
+## Ninten-dos 32 build 11
+
+### New
+
+* **The ROM's folders are its real addresses.** Every file in `C:\SYSTEM`,
+  `C:\APPS` and `C:\DIAG` is now the ROM's own bytes for that part of the OS,
+  as address ranges worked out from the build. `dir` shows where each starts
+  (`KERNEL   SYS 7:C577   2525`), and `type` lists every range a file takes.
+  `C:\BIN`'s commands show where their code starts.
+* **`C:\ROM`:** BANK0.BIN to BANK7.BIN, the whole 128 KB ROM.
+* **`view`: a hex and 6502 assembly viewer.**
+  * `view kernel.sys` opens a file. `view 7:C000` or `view $C000` opens a
+    ROM address, and `view $0300` or `view $6400` opens RAM or the
+    cartridge's RAM.
+  * Every line shows the real bank and address.
+  * A switches between hex and disassembly. Up and down move a line, left
+    and right move a page, and B leaves.
+
+### Changed
+
+* Bank 5 (empty in v1.7) now holds Ninten-dos 32's text and tables, read by
+  switching it in for a moment (with NMIs held off meanwhile).
+* The nesp32 link's CRC uses a 32-byte table in place of a 512-byte one,
+  which leaves room in bank 7. Its worst frame is now 20,571 cycles of
+  29,780 (was 19,177).
+* The sizes in `C:\SYSTEM` are now the exact ranges each part takes. So
+  KERNEL.SYS now includes the reset stubs at the end of every bank, and
+  BOOT.SYS no longer counts the 16-byte iNES header, which isn't in any bank.
+
+### Download
+
+| File | What it is |
+|------|------------|
+| **`ninten-dos32-build11.nes`** | The ROM. Mapper 1 (MMC1 / SNROM), 128 KB PRG, 8 KB CHR-RAM, 8 KB battery PRG-RAM. |
+
+| | |
+|---|---|
+| Size | 131,088 bytes |
+| CRC32 | `99555FF7` |
+| SHA-1 | `d01e891df2a265d94a4aa61d62fafff66f4bcbea` |
+
+v1.7's code is still at its v1.7 addresses (22 same-size patches). Banks 0-4
+are v1.7's byte for byte.
+
+---
+
 ## Ninten-dos 32 build 10 (beta 3)
 
 From this build on, every beta build has a number in its file name and in

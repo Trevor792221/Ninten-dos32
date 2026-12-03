@@ -24,26 +24,30 @@ build/link.inc: tools/gen_link.py
 BUILD   := $(shell cat BUILD)
 DIST    := ninten-dos32-build$(BUILD).nes
 
-DEPS    = BUILD $(SRCS) src/nesp/nesp.inc src/nesp/nesp_proto.inc build/link.inc build/font.chr build/diag.inc diag/nesdiag.nes
+DEPS    = BUILD $(SRCS) src/nesp/nesp.inc src/nesp/nesp_proto.inc build/link.inc build/dis.inc build/font.chr build/diag.inc diag/nesdiag.nes
 
-# Two passes: the sizes C:\SYSTEM shows are counted from the first build
-# (every size 0), and are .word data, so the second build has the same
-# layout.  "make test" checks they come out the same.
-build/p1/sizes.inc: tools/gen_sizes.py
+# Two passes: where C:\SYSTEM's files are in the ROM is worked out from the
+# first build (with none), and goes at the end of bank 5 (FARGEN), so the
+# second build has the same layout.  "make test" checks they come out the same.
+build/p1/romfiles.inc: tools/gen_romfiles.py
 	@mkdir -p build/p1
 	$(PYTHON) $< --zero $@
 
-build/p1/main.o: $(DEPS) build/p1/sizes.inc
+build/dis.inc: tools/gen_dis.py
+	@mkdir -p build
+	$(PYTHON) $< $@
+
+build/p1/main.o: $(DEPS) build/p1/romfiles.inc
 	$(AS) -D BUILD=$(BUILD) -I src -I src/nesp -I build/p1 -I build -I . -g -o $@ src/main.s
 
 build/p1/nesos.nes: build/p1/main.o cfg/nesos.cfg
 	$(LD) -C cfg/nesos.cfg -o $@ --dbgfile build/p1/nesos.dbg -Ln build/p1/nesos.lbl build/p1/main.o
 
-build/p2/sizes.inc: build/p1/nesos.nes tools/gen_sizes.py
+build/p2/romfiles.inc: build/p1/nesos.nes tools/gen_romfiles.py
 	@mkdir -p build/p2
-	$(PYTHON) tools/gen_sizes.py build/p1/nesos.dbg build/p1/nesos.lbl $@
+	$(PYTHON) tools/gen_romfiles.py build/p1/nesos.dbg build/p1/nesos.lbl $@
 
-build/main.o: $(DEPS) build/p2/sizes.inc
+build/main.o: $(DEPS) build/p2/romfiles.inc
 	$(AS) -D BUILD=$(BUILD) -I src -I src/nesp -I build/p2 -I build -I . -g -o $@ src/main.s -l build/nesos.lst
 
 $(ROM): build/main.o cfg/nesos.cfg
@@ -51,7 +55,7 @@ $(ROM): build/main.o cfg/nesos.cfg
 
 test: $(ROM)
 	$(PYTHON) tools/check_v17.py $(ROM) tests/ref/nesos-v1.7.nes
-	$(PYTHON) tools/gen_sizes.py build/nesos.dbg build/nesos.lbl --check build/p2/sizes.inc
+	$(PYTHON) tools/gen_romfiles.py build/nesos.dbg build/nesos.lbl --check build/p2/romfiles.inc
 	$(PYTHON) tests/nav_test.py
 	$(PYTHON) tests/nesp_test.py
 	$(PYTHON) tests/famikey_test.py

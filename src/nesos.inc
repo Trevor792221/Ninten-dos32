@@ -232,6 +232,9 @@ nesp_crc_lo    = $77
 nesp_status    = $78
 nesp_attention = $79
 line_lim       = $7A            ; readline's limit (shell: what fits after the prompt)
+far_ptr        = $7C            ; 16 bit: far.s's address in another bank
+far_n          = $63EC          ; far.s: bytes to copy
+far_x          = $63ED          ; far.s: far_print's place
 
 ; ---- directories (nav.s): spare WRAM after the nesp32 link's ---------------
 NAV        = NESP_WRAM + $70    ; $65B0-$65DF

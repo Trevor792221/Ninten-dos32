@@ -1,6 +1,6 @@
 ; ---------------------------------------------------------------------------
 ; Ninten-dos 32's BIOS setup, date command and version banner (segment
-; SHELL2: bank 6, after v1.7's code).  v1.7's "bios" now jumps here.
+; CODE2: bank 7, after v1.7's code).  v1.7's "bios" now jumps here.
 ;
 ; The BIOS adds the time zone and the summer time rule, both kept in
 ; battery-backed WRAM beside the clock format, and shows whether a nesp32
@@ -8,7 +8,7 @@
 ; set by hand; with a nesp32 that knows the time, they are set again from
 ; it within a minute.
 ; ---------------------------------------------------------------------------
-.segment "SHELL2"
+.segment "CODE2"                ; bank 7 (bank 6 is full)
 
 SET_MAGIC2_AT = FS_HDR + 12     ; zone and rule bytes are good
 SET_MAGIC2    = $D3

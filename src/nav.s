@@ -18,16 +18,15 @@
 ; v1.7's shell reaches this through same-size patches: the prompt, the
 ; command lookup, readline's limit and help.
 ; ---------------------------------------------------------------------------
-.include "sizes.inc"
-
-.segment "CODE2"                ; the code in bank 7, the text in bank 6
+.segment "CODE2"                ; the code in bank 7; the text in bank 5
 
 D_ROOT    = 0
 D_SYSTEM  = 1
 D_BIN     = 2
 D_APPS    = 3
 D_DIAG    = 4
-D_COUNT   = 4                   ; folders in C:\
+D_ROM     = 5
+D_COUNT   = 5                   ; folders in C:\
 
 K_FILE    = 0                   ; a file with a size and a description
 K_DIR     = 1
@@ -52,16 +51,15 @@ nav_d     = NAV + 27            ; tree: folder
 want_name = NAV + 28            ; 8 (type's file)  -> NAV + 35
 want_ext  = NAV + 36            ; 3                -> NAV + 38
 want_hasext = NAV + 39
+ent_bank  = NAV + 40            ; where a file starts: bank ($FF none)
+ent_addr  = NAV + 41            ; 16 bit, and address
+ent_extp  = NAV + 43            ; 16 bit: K_FILE: its extents, in bank 5
+nav_total2 = NAV + 45           ; nav_total's third byte
 
 NCMDS = (cmd_lo - cmd_names - 1) / 8    ; v1.7's command table
 
-.macro VFILE name, ext, size, desc
-        .byte name
-        .res 8 - .strlen(name), 0
-        .byte ext
-        .word size, desc
-        .byte 0
-.endmacro
+NEXT      = 4                   ; commands added after v1.7's table
+VREC      = 17                  ; bytes of a file's record (fardata.s)
 
 ; ---- the shell's prompt and line --------------------------------------------
 ; v1.7's loop does PRINT "> ": this prints "C:\SYSTEM>" in its place, sets
@@ -136,6 +134,7 @@ dir_names:
         .byte "BIN", 0, 0, 0, 0, 0
         .byte "APPS", 0, 0, 0, 0
         .byte "DIAG", 0, 0, 0, 0
+        .byte "ROM", 0, 0, 0, 0, 0
 
 ; ---- command lookup ----------------------------------------------------------
 ; v1.7's execute calls this in place of find_cmd.  dir is ours everywhere;
@@ -219,6 +218,13 @@ ext_command:
         pla
         pla
         jmp cmd_tree
+:       lda #<ext_view
+        ldx #>ext_view
+        jsr word_is
+        bne :+
+        pla
+        pla
+        jmp cmd_view
 :       lda wordbuf             ; cd, cd.., cd\SYSTEM
         cmp #'c'
         bne @apps
@@ -293,12 +299,13 @@ ext_date:    .byte "date", 0
 ext_tree:    .byte "tree", 0
 ext_cd:      .byte "cd", 0
 ext_nesdiag: .byte "nesdiag", 0
+ext_view:    .byte "view", 0
 
 ; ---- help ---------------------------------------------------------------------
 ; v1.7's help list, and a line for ours
 help_all:
         jsr print_str
-        PRINT {"dirs:  cd dir tree date", KEY_NL}
+        PRINT {"dirs:  cd dir tree view date", KEY_NL}
         rts
 
 ; help CMD: v1.7's lookup, then ours (and dir's new text)
@@ -323,31 +330,25 @@ help_find:
         iny
         cmp #0
         bne :-
-@say:   lda ext_use_lo,x
-        sta ptr1
-        lda ext_use_hi,x
-        sta ptr1+1
-        pla                     ; past v1.7's help
+@say:   pla                     ; past v1.7's help
         pla
-        jmp print_str
+        lda ext_use_lo,x        ; the text is in bank 5
+        pha
+        lda ext_use_hi,x
+        tax
+        pla
+        jmp far_print_at
 @n:     inx
-        cpx #4
+        cpx #5
         bne @w
         sec
         rts
 
 ext_dir:  .byte "dir", 0
-ext_use_word_lo: .lobytes ext_cd, ext_tree, ext_date, ext_dir
-ext_use_word_hi: .hibytes ext_cd, ext_tree, ext_date, ext_dir
-use_cd:   .byte "cd [PATH]", KEY_NL, "change folder: cd system,", KEY_NL
-          .byte "cd .., cd \ (the top), cd \bin", KEY_NL, "alone: show where you are", KEY_NL, 0
-use_tree: .byte "tree [/f]", KEY_NL, "show the folders (/f: with", KEY_NL
-          .byte "the files in them)", KEY_NL, 0
-use_date: .byte "date", KEY_NL, "the date and the time, from a", KEY_NL
-          .byte "nesp32 on controller port 2", KEY_NL, 0
-use_dir:  .byte "dir [/w]", KEY_NL, "list this folder (/w: wide)", KEY_NL, 0
-ext_use_lo: .lobytes use_cd, use_tree, use_date, use_dir
-ext_use_hi: .hibytes use_cd, use_tree, use_date, use_dir
+ext_use_word_lo: .lobytes ext_cd, ext_tree, ext_date, ext_dir, ext_view
+ext_use_word_hi: .hibytes ext_cd, ext_tree, ext_date, ext_dir, ext_view
+ext_use_lo: .lobytes use_cd, use_tree, use_date, use_dir, use_view   ; fardata.s
+ext_use_hi: .hibytes use_cd, use_tree, use_date, use_dir, use_view
 
 ; ---- cd ------------------------------------------------------------------------
 ; cd [PATH], with PATH like cmd's: [C:][\]NAME, .., ., \  (one level deep)
@@ -477,48 +478,68 @@ upcase:
         sbc #$1F                ; carry clear: - $20
 :       rts
 
-; ---- the files of a folder, one at a time -------------------------------------
+;  ---- the files of a folder, one at a time -------------------------------------
 ; it_dir, it_pos: the next entry into ent_*, C clear; C set at the end.
+; ent_bank/ent_addr say where it starts in the ROM ($FF: nowhere).
 nav_get:
+        lda #$FF
+        sta ent_bank
         lda it_dir
         bne :+
         jmp @root
 :       cmp #D_BIN
         bne :+
         jmp @bin
-:       tax                     ; a fixed folder
+:       tax                     ; a folder of the ROM's parts: bank 5
         lda vdir_lo-1,x
-        sta ptr0
+        sta far_ptr
         lda vdir_hi-1,x
-        sta ptr0+1
-        lda it_pos
-        asl a
-        asl a
-        asl a
-        asl a
-        tay
-        lda (ptr0),y
+        sta far_ptr+1
+        ldx it_pos              ; + VREC x it_pos
+        beq @rec
+:       lda far_ptr
+        clc
+        adc #VREC
+        sta far_ptr
+        bcc :+
+        inc far_ptr+1
+:       dex
+        bne :--
+@rec:   lda #FAR_BANK
+        ldy #VREC
+        jsr far_read
+        lda FAR_BUF
         bne :+
-        sec
+        sec                     ; the end
         rts
-:       ldx #0
-:       lda (ptr0),y            ; name and ext
+:       ldx #10
+:       lda FAR_BUF,x           ; name and ext
         sta ent_name,x
-        iny
-        inx
-        cpx #11
-        bne :-
-        lda (ptr0),y
+        dex
+        bpl :-
+        lda FAR_BUF+11
         sta ent_size
-        iny
-        lda (ptr0),y
+        lda FAR_BUF+12
         sta ent_size+1
-        iny
-        lda (ptr0),y
+        lda FAR_BUF+13
         sta ent_desc
-        iny
-        lda (ptr0),y
+        lda FAR_BUF+14
         sta ent_desc+1
+        lda FAR_BUF+15
+        sta ent_extp
+        sta far_ptr
+        lda FAR_BUF+16
+        sta ent_extp+1
+        sta far_ptr+1
+        lda #FAR_BANK           ; the first extent: count, bank, address
+        ldy #4
+        jsr far_read
+        lda FAR_BUF+1
+        sta ent_bank
+        lda FAR_BUF+2
+        sta ent_addr
+        lda FAR_BUF+3
+        sta ent_addr+1
         lda #K_FILE
         sta ent_kind
         inc it_pos
@@ -545,7 +566,7 @@ nav_get:
         inc it_pos
         clc
         rts
-@user:  sec                     ; your files: directory entry it_pos - 4
+@user:  sec                     ; your files: directory entry it_pos - D_COUNT
         sbc #D_COUNT
         cmp #FS_NDIR
         bcc :+
@@ -574,12 +595,21 @@ nav_get:
         rts
 
 @bin:   lda it_pos              ; v1.7's commands, then ours
-        cmp #NCMDS+3
+        cmp #NCMDS+NEXT
         bcc :+
         rts                     ; carry set
 :       sta ent_ref
         cmp #NCMDS
         bcs @ours
+        tax                     ; where it starts: its dispatch address + 1
+        lda cmd_lo,x
+        clc
+        adc #1
+        sta ent_addr
+        lda cmd_hi,x
+        adc #0
+        sta ent_addr+1
+        txa
         sta ptr0                ; cmd_names + 8 x pos
         lda #0
         sta ptr0+1
@@ -603,7 +633,16 @@ nav_get:
         sta ptr0
         lda ext_cmd_hi,x
         sta ptr0+1
-@cmd:   ldy #0
+        lda ext_run_lo,x
+        sta ent_addr
+        lda ext_run_hi,x
+        sta ent_addr+1
+@cmd:   lda ent_addr+1          ; bank 7 from $C000, else bank 6
+        cmp #$C0
+        lda #6
+        adc #0
+        sta ent_bank
+        ldy #0
 :       lda (ptr0),y
         jsr upcase
         sta ent_name,y
@@ -621,11 +660,18 @@ nav_get:
         clc
         rts
 com:    .byte "COM"
+; the folders' tables, in bank 5 (these pointers must not be: nav reads
+; them before it reads bank 5)
+vdir_lo: .lobytes vdir_system, 0, vdir_apps, vdir_diag, vdir_rom
+vdir_hi: .hibytes vdir_system, 0, vdir_apps, vdir_diag, vdir_rom
 ext_cmd_cd:   .byte "cd", 0, 0, 0, 0, 0, 0
 ext_cmd_date: .byte "date", 0, 0, 0, 0
 ext_cmd_tree: .byte "tree", 0, 0, 0, 0
-ext_cmd_lo: .lobytes ext_cmd_cd, ext_cmd_date, ext_cmd_tree
-ext_cmd_hi: .hibytes ext_cmd_cd, ext_cmd_date, ext_cmd_tree
+ext_cmd_view: .byte "view", 0, 0, 0, 0
+ext_cmd_lo: .lobytes ext_cmd_cd, ext_cmd_date, ext_cmd_tree, ext_cmd_view
+ext_cmd_hi: .hibytes ext_cmd_cd, ext_cmd_date, ext_cmd_tree, ext_cmd_view
+ext_run_lo: .lobytes cmd_cd, cmd_date, cmd_tree, cmd_view
+ext_run_hi: .hibytes cmd_cd, cmd_date, cmd_tree, cmd_view
 
 ext_none:
         lda #' '
@@ -653,6 +699,7 @@ cmd_dir:
         sta nav_dirs
         sta nav_total
         sta nav_total+1
+        sta nav_total2
 @l:     jsr nav_get
         bcs @end
         lda ent_kind
@@ -670,6 +717,8 @@ cmd_dir:
         lda nav_total+1
         adc ent_size+1
         sta nav_total+1
+        bcc @show
+        inc nav_total2
 @show:  lda nav_wide
         bne @wide
         jsr print_entry
@@ -680,50 +729,123 @@ cmd_dir:
         beq :+
         jsr newline
 :       lda nav_files
-        jsr num8
+        ldx #0
+        ldy #0
+        jsr u24
         lda #3
-        jsr print_dec_w
+        jsr print_u24
         PRINT " File(s) "
         lda nav_total
-        sta num
-        lda nav_total+1
-        sta num+1
-        lda #6
-        jsr print_dec_w
+        ldx nav_total+1
+        ldy nav_total2
+        jsr u24
+        lda #7
+        jsr print_u24
         PRINT {" bytes", KEY_NL}
         lda nav_dirs
-        jsr num8
+        ldx #0
+        ldy #0
+        jsr u24
         lda #3
-        jsr print_dec_w
+        jsr print_u24
         PRINT " Dir(s)  "
         jsr fs_free_count
         jsr blocks_to_bytes
-        lda #6
-        jsr print_dec_w
+        lda num
+        ldx num+1
+        ldy #0
+        jsr u24
+        lda #7
+        jsr print_u24
         PRINT {" bytes free", KEY_NL}
         rts
 
-; "KERNEL   SYS    1793", "SYSTEM       <DIR>", "notes            27"
+; "KERNEL   SYS 7:C577   2525", "SYSTEM              <DIR>",
+; "LS       COM 6:A0F2   <CMD>", "notes                   6"
 print_entry:
         jsr print_name8
         jsr space
         jsr print_ext3
+        jsr space
+        jsr print_where
         lda ent_kind
         cmp #K_DIR
         bne :+
-        PRINT {"   <DIR>", KEY_NL}
+        PRINT {"  <DIR>", KEY_NL}
         rts
 :       cmp #K_CMD
         bne :+
-        PRINT {"   <CMD>", KEY_NL}
+        PRINT {"  <CMD>", KEY_NL}
         rts
 :       lda ent_size
-        sta num
-        lda ent_size+1
-        sta num+1
-        lda #8
-        jsr print_dec_w
+        ldx ent_size+1
+        ldy #0
+        jsr u24
+        lda #7
+        jsr print_u24
         jmp newline
+
+; "7:C577", or 6 spaces for something not in the ROM
+print_where:
+        lda ent_bank
+        cmp #$FF
+        bne :+
+        PRINT "      "
+        rts
+:       ora #'0'
+        jsr term_putc
+        lda #':'
+        jsr term_putc
+        lda ent_addr+1
+        jsr print_hex8
+        lda ent_addr
+        jmp print_hex8
+
+; A, X, Y (low to high) as the number print_u24 prints
+u24:
+        sta local2
+        stx local3
+        sty local4
+        rts
+
+; Print local2-4 (24 bits) in A columns, right aligned; local2-4 are lost
+print_u24:
+        sta local5
+        lda #0
+        sta tmp2                ; digits
+@d:     lda #0                  ; local2-4 /= 10, the rest on the stack
+        ldy #24
+@b:     asl local2
+        rol local3
+        rol local4
+        rol a
+        cmp #10
+        bcc :+
+        sbc #10
+        inc local2
+:       dey
+        bne @b
+        pha
+        inc tmp2
+        lda local2
+        ora local3
+        ora local4
+        bne @d
+        lda local5              ; the padding
+        sec
+        sbc tmp2
+        beq @p
+        bcc @p
+        tax
+:       jsr space
+        dex
+        bne :-
+@p:     pla
+        ora #'0'
+        jsr term_putc
+        dec tmp2
+        bne @p
+        rts
 
 ; dir /w: two to a line, [FOLDER] and NAME.EXT
 print_wide:
@@ -787,40 +909,6 @@ print_ext3:
         cpx #3
         bne :-
         rts
-
-num8:
-        sta num
-        lda #0
-        sta num+1
-        rts
-
-; Print num in A columns, right aligned (num is lost)
-print_dec_w:
-        sta tmp1
-        ldx #5                  ; digits: 5, less one for each power of ten
-        ldy #0                  ; (10000 1000 100 10) num is below
-@p:     lda num+1
-        cmp pow10_hi,y
-        bcc @less
-        bne @done
-        lda num
-        cmp pow10_lo,y
-        bcs @done
-@less:  dex
-        iny
-        cpy #4
-        bne @p
-@done:  stx tmp0
-        lda tmp1
-        sec
-        sbc tmp0
-        beq @num
-        bcc @num
-        tax
-:       jsr space
-        dex
-        bne :-
-@num:   jmp print_dec16
 
 ; The letter after a / in the command's arguments (lower case), or 0
 switch:
@@ -925,9 +1013,11 @@ tree_mid: .byte "|       ", 0
 tree_end: .byte "        ", 0
 tree_in:  .byte "    ", 0
 
-; ---- type in a folder -------------------------------------------------------
-; type NAME[.EXT]: what a file is, and its size; a command's help text
-cmd_vtype:
+; ---- type in a folder (bank 6: there is not room for it all in bank 7) -----
+.segment "SHELL2"
+; find_file: the file named in linebuf at ap ([NAME][.EXT], any case), in
+; this folder: C clear and ent_* set, or C set (want_name 0: no name given)
+find_file:
         jsr skip_sp             ; the name, upper case, as want_*
         ldy #0
         sty want_hasext
@@ -973,7 +1063,7 @@ cmd_vtype:
 
 @find:  lda want_name
         bne :+
-        PRINT {"type NAME.EXT", KEY_NL}
+        sec                     ; no name
         rts
 :       lda nav_cwd
         sta it_dir
@@ -981,7 +1071,7 @@ cmd_vtype:
         sta it_pos
 @l:     jsr nav_get
         bcc :+
-        jmp @none
+        rts                     ; carry set: none
 :       ldx #7
 :       lda ent_name,x
         cmp want_name,x
@@ -996,6 +1086,20 @@ cmd_vtype:
         bne @l
         dex
         bpl :-
+@found: clc
+        rts
+
+; type NAME[.EXT]: what a file is, where it is in the ROM and its size; a
+; command's help text, and where it is
+cmd_vtype:
+        jsr find_file
+        bcc @found
+        lda want_name
+        bne :+
+        PRINT {"type NAME.EXT", KEY_NL}
+        rts
+:       PRINT {"file not found", KEY_NL}
+        rts
 @found: lda ent_kind
         cmp #K_CMD
         bne @file
@@ -1006,85 +1110,103 @@ cmd_vtype:
         sta ptr1
         lda cmd_use_hi,x
         sta ptr1+1
-        jmp print_str
+        jsr print_str
+        jmp @at
 :       lda ent_ref
         sec
         sbc #NCMDS
-        tax
-        lda cmd_use2_lo,x
-        sta ptr1
-        lda cmd_use2_hi,x
-        sta ptr1+1
-        jmp print_str
-@file:  lda ent_desc
-        sta ptr1
-        lda ent_desc+1
-        sta ptr1+1
-        jsr print_str
-        PRINT "size "
+        tay
+        lda ext_use2_lo,y
+        ldx ext_use2_hi,y
+        jsr far_print_at
+@at:    PRINT "starts at "
+        jmp @where
+@file:  lda ent_desc            ; what it is (bank 5)
+        ldx ent_desc+1
+        jsr far_print_at
+        lda ent_extp            ; where it is: each extent
+        sta local0
+        lda ent_extp+1
+        sta local1
+        lda local0
+        sta far_ptr
+        lda local1
+        sta far_ptr+1
+        lda #FAR_BANK
+        jsr far_byte
+        sta local4              ; extents
+        PRINT "in the ROM at:"
+        lda local4
+        cmp #2
+        bcs :+
+        jmp @one
+:       jsr newline
+@ext:   lda #5                  ; the next: bank, address, length
+        clc
+        adc local0
+        sta local0
+        bcc :+
+        inc local1
+:       lda local0              ; (local0 points 5 before it)
+        sec
+        sbc #4
+        sta far_ptr
+        lda local1
+        sbc #0
+        sta far_ptr+1
+        lda #FAR_BANK
+        ldy #5
+        jsr far_read
+        lda FAR_BUF
+        ora #'0'
+        jsr term_putc
+        lda #':'
+        jsr term_putc
+        lda FAR_BUF+2           ; first address
+        jsr print_hex8
+        lda FAR_BUF+1
+        jsr print_hex8
+        lda #'-'
+        jsr term_putc
+        lda FAR_BUF+1           ; last: first + length - 1
+        clc
+        adc FAR_BUF+3
+        sta num
+        lda FAR_BUF+2
+        adc FAR_BUF+4
+        sta num+1
+        lda num
+        bne :+
+        dec num+1
+:       dec num
+        jsr print_hex16
+        lda local4
+        cmp #2
+        bcc :+
+        jsr space               ; two to a line
+        lda term_col
+        cmp #20
+        bcc :++
+:       jsr newline
+:       dec local4
+        bne @ext
+        lda term_col
+        beq @size
+        jsr newline
+@size:  PRINT "size "
         lda ent_size
         sta num
         lda ent_size+1
         sta num+1
         jsr print_dec16
-        PRINT {" bytes of ROM", KEY_NL}
+        PRINT {" bytes", KEY_NL}
         rts
-@none:  PRINT {"file not found", KEY_NL}
-        rts
-cmd_use2_lo: .lobytes use_cd, use_date, use_tree
-cmd_use2_hi: .hibytes use_cd, use_date, use_tree
-
-; ---- what is in the folders -----------------------------------------------------
-.segment "SHELL2"
-vdir_lo: .lobytes vdir_system, 0, vdir_apps, vdir_diag
-vdir_hi: .hibytes vdir_system, 0, vdir_apps, vdir_diag
-
-vdir_system:
-        VFILE "KERNEL",   "SYS", SZ_KERNEL,   ds_kernel
-        VFILE "POST",     "SYS", SZ_POST,     ds_post
-        VFILE "BOOT",     "SYS", SZ_BOOT,     ds_boot
-        VFILE "BIOS",     "SYS", SZ_BIOS,     ds_bios
-        VFILE "VIDEO",    "SYS", SZ_VIDEO,    ds_video
-        VFILE "CONSOLE",  "SYS", SZ_CONSOLE,  ds_console
-        VFILE "KEYBOARD", "SYS", SZ_KEYBOARD, ds_keyboard
-        VFILE "FAMIKEY",  "SYS", SZ_FAMIKEY,  ds_famikey
-        VFILE "NESP32",   "SYS", SZ_NESP32,   ds_nesp32
-        VFILE "FS",       "SYS", SZ_FS,       ds_fs
-        VFILE "TAPE",     "SYS", SZ_TAPE,     ds_tape
-        VFILE "SHELL",    "SYS", SZ_SHELL,    ds_shell
-        VFILE "CLOCK",    "SYS", SZ_CLOCK,    ds_clock
-        VFILE "FONT",     "CHR", SZ_FONT,     ds_font
-        VFILE "STRINGS",  "DAT", SZ_STRINGS,  ds_strings
-        .byte 0
-vdir_apps:
-        VFILE "BASIC",    "EXE", SZ_BASIC,    ds_basic
-        VFILE "SPIN",     "PRG", SZ_SPIN,     ds_spin
-        VFILE "COUNT",    "PRG", SZ_COUNT,    ds_count
-        VFILE "TUNE",     "PRG", SZ_TUNE,     ds_tune
-        VFILE "BALL",     "PRG", SZ_BALL,     ds_ball
-        .byte 0
-vdir_diag:
-        VFILE "NESDIAG",  "NES", SZ_NESDIAG,  ds_nesdiag
-        .byte 0
-
-ds_kernel:   .byte "tasks, the scheduler, the NMI,", KEY_NL, "the controller and the clock", KEY_NL, 0
-ds_post:     .byte "power-on self test: RAM, the", KEY_NL, "cartridge's RAM and the CPU", KEY_NL, 0
-ds_boot:     .byte "the boot screen", KEY_NL, 0
-ds_bios:     .byte "BIOS setup, date and ver", KEY_NL, 0
-ds_video:    .byte "the screen: rows and sprites", KEY_NL, 0
-ds_console:  .byte "the 30x18 terminal", KEY_NL, 0
-ds_keyboard: .byte "on-screen keyboard and the", KEY_NL, "line editor", KEY_NL, 0
-ds_famikey:  .byte "Family BASIC keyboard driver", KEY_NL, 0
-ds_nesp32:   .byte "the nesp32 link on port 2 and", KEY_NL, "the network clock", KEY_NL, 0
-ds_fs:       .byte "the disk: files kept in the", KEY_NL, "cartridge's battery RAM", KEY_NL, 0
-ds_tape:     .byte "Famicom Data Recorder", KEY_NL, 0
-ds_shell:    .byte "the command line, its", KEY_NL, "commands (C:\BIN) and folders", KEY_NL, 0
-ds_clock:    .byte "the status bar clock: task 2", KEY_NL, 0
-ds_font:     .byte "the 8x8 font, put in CHR-RAM", KEY_NL, "at power-on", KEY_NL, 0
-ds_strings:  .byte "messages, help and tables", KEY_NL, 0
-ds_basic:    .byte "integer BASIC. type basic", KEY_NL, 0
-ds_spin:     .byte "a spinner. type spin", KEY_NL, 0
-ds_count:    .byte "a counter. type count", KEY_NL, 0
-ds_tune:     .byte "music. type tune", KEY_NL, 0
-ds_ball:     .byte "a bouncing ball. type ball", KEY_NL, 0
-ds_nesdiag:  .byte "NES-Diag 1.0 hardware test.", KEY_NL, "type nesdiag; RESET returns", KEY_NL, 0
+@one:   jsr space
+        lda #1                  ; one extent: on this line
+        sta local4
+        jmp @ext
+@where: jsr print_where
+        jmp newline
+ext_use2_lo: .lobytes use_cd, use_date, use_tree, use_view
+ext_use2_hi: .hibytes use_cd, use_date, use_tree, use_view
+.segment "CODE2"

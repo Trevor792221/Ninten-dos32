@@ -1,13 +1,13 @@
 # Ninten-dos 32
 
-[![Download beta build 10](https://img.shields.io/badge/Download-Beta%20build%2010%20(.nes)-f0a020?style=for-the-badge&logo=github)](https://github.com/Trevor792221/Ninten-dos32/raw/beta/ninten-dos32-build10.nes)
+[![Download beta build 11](https://img.shields.io/badge/Download-Beta%20build%2011%20(.nes)-f0a020?style=for-the-badge&logo=github)](https://github.com/Trevor792221/Ninten-dos32/raw/beta/ninten-dos32-build11.nes)
 
 The button gets the newest beta build from the `beta` branch. What changed
 in it is in [`RELEASE_NOTES.md`](RELEASE_NOTES.md).
 
 **Build numbers.** Every beta build has a number, one more than the build
-before. It's in the ROM's file name (`ninten-dos32-build10.nes`) and in what
-`ver` prints (`NINTEN-DOS 32 beta build 10`). The number is kept in the
+before. It's in the ROM's file name (`ninten-dos32-build11.nes`) and in what
+`ver` prints (`NINTEN-DOS 32 beta build 11`). The number is kept in the
 `BUILD` file. For a new beta build: add 1 to `BUILD`, run `make test`, then
 `make dist`. `make dist` puts the ROM in place of the last one and prints its
 CRC32 and SHA-1 for the release notes. Then update the button above, and
@@ -20,7 +20,7 @@ The nesp32 is an ESP32 on Wi-Fi that answers the console over a serial line,
 and Ninten-dos 32 uses it to keep its clock right.
 
 **Status: beta.** Builds go on the `beta` branch, with the ROM as
-[`ninten-dos32-build10.nes`](ninten-dos32-build10.nes) and what changed in
+[`ninten-dos32-build11.nes`](ninten-dos32-build11.nes) and what changed in
 [`RELEASE_NOTES.md`](RELEASE_NOTES.md). Nothing is released as stable until
 it has been tried on a real console.
 
@@ -50,17 +50,32 @@ it has been tried on a real console.
   C:\BIN         the shell's commands, one .COM each
   C:\APPS        BASIC.EXE and the programs (COUNT.PRG, BALL.PRG...)
   C:\DIAG        NESDIAG.NES
+  C:\ROM         BANK0.BIN to BANK7.BIN: the whole ROM, 16 KB a bank
   ```
 
-  The folders are read-only views of the ROM. A file's size is the number of
-  ROM bytes that part of the OS takes, counted from the build's debug
-  information (`tools/gen_sizes.py`; the build runs twice to put the sizes
-  in). `type` tells you what a file is, and `type ls.com` in `C:\BIN` gives
-  the command's help. In `C:\APPS` a program runs when you type its name,
-  and in `C:\DIAG` `nesdiag` starts NES-Diag. Commands that read or write
-  your files (`new`, `edit`, `rm`, `cp`, `echo ... > FILE` and so on) work in
-  `C:\` only. Elsewhere they say `access denied`. The other commands work
-  anywhere.
+  **The files are the ROM's real address ranges**, not stand-ins. Each file
+  in `C:\SYSTEM`, `C:\APPS` and `C:\DIAG` is the bytes that part of the OS
+  takes in the ROM: one or more ranges ("extents") in the banks. The build
+  works them out from the assembler's debug information
+  (`tools/gen_romfiles.py`; the build runs twice to put them in). `dir`
+  shows where each file starts (`KERNEL   SYS 7:C577   2525`: bank 7,
+  address $C577, 2,525 bytes). `type` says what a file is and lists every
+  range it takes (`7:C577-CCCA 7:E735-E8DD ...`). A command in `C:\BIN`
+  shows where its code starts, and `type ls.com` gives its help. In
+  `C:\APPS` a program runs when you type its name, and in `C:\DIAG`
+  `nesdiag` starts NES-Diag.
+
+  Commands that read or write your files (`new`, `edit`, `rm`, `cp`,
+  `echo ... > FILE` and so on) work in `C:\` only. Elsewhere they say
+  `access denied`. The other commands work anywhere.
+* **`view`: hex and 6502 assembly.** `view FILE` opens any file of the ROM's
+  folders, and `view 7:C000`, `view $C000` or `view $0300` open an address:
+  any ROM bank, RAM ($0000-$07FF) or the cartridge's RAM ($6000-$7FFF).
+  Every line shows the real bank and address. A switches between hex and a
+  6502 disassembly (the 151 documented opcodes; other bytes show as `???`).
+  Up and down move a line, left and right move a page, and B leaves the
+  viewer. A file made of several ranges is shown range after range, so the
+  addresses jump where it does.
 * **The system tasks can't be killed.** `kill` takes tasks 3-5 only; for
   0 (idle), 1 (shell) and 2 (the status-bar clock) it says so and does
   nothing.
@@ -85,18 +100,34 @@ There is no second local controller with a nesp32 on port 2; Ninten-dos
 never used one. The Famicom expansion-port controller and the Family BASIC
 keyboard still work.
 
+### What it's written in
+
+The whole ROM is 6502 assembly language, assembled with ca65 and linked with
+ld65 (the cc65 tools). There's no compiler or high-level language. The NES's
+CPU, a Ricoh 2A03, is a 6502 core, so what `view` disassembles is the code
+exactly as it was written, less the labels and comments. The build tools in
+`tools/` are Python, and the tests run the ROM in the cynes emulator and on
+py65.
+
 ### How it fits around NESOS
 
 * **v1.7's code is where v1.7 had it.** NESOS v1.8 moved v1.7's code by a
   few bytes and stopped booting on a real console, though every emulator
   booted it. So Ninten-dos 32 changes v1.7's code only with same-size patches
   (a `jsr` in place of a `jsr`, and so on) and puts its own code after it.
-  Banks 0-5 and the reset stubs are v1.7's byte for byte.
+  Banks 0-4 and the reset stubs are v1.7's byte for byte.
   `tools/check_v17.py` lists every patched byte (22 runs, each marked
   `v1.7:` in the source), and `make test` runs it.
-* **Room left.** Banks 6 and 7 are nearly full: about 200 bytes are free
-  in bank 6 and about 1,100 in bank 7. Banks 3-5 (48 KB) are empty, but code
-  there would need bank switching, so bigger features will need that first.
+* **Bank 5 holds data, read through a bank switch.** Banks 6 and 7 are
+  nearly full: about 230 bytes are free in bank 6 and about 410 in bank 7.
+  So the folders' descriptions, help text, the address tables and the
+  disassembler's tables are in bank 5, which was empty in v1.7. `far.s`
+  reads them, and any other bank the viewer shows. It switches the bank in,
+  copies up to 32 bytes and switches bank 6 back. The NMI reads bank 6's
+  tables, so NMIs are off for that moment, a few hundred cycles at most. An
+  NMI due meanwhile comes as soon as they're on again, still inside the
+  vblank. Code can't go in bank 5 this way, only data. Banks 3 and 4 are
+  still empty.
 * **Exchanges happen inside the NMI.** NESOS switches tasks in its NMI, so
   the link can't be used from a task (an NMI in the middle of a byte would
   ruin it). At most one exchange is made per frame, after the NMI's other
@@ -119,7 +150,9 @@ keyboard still work.
 * **The link library** is nesp32's own `nes/lib/nesp.inc`, copied into
   `src/nesp/` (GPL-3.0). `tools/gen_link.py` writes the cycle-counted send and
   receive routines; it's a smaller rewrite of nesp32's generator for the one
-  receiver Ninten-dos uses, with the same timing.
+  receiver Ninten-dos uses, with the same timing. The CRC uses a 32-byte table
+  and works a nibble at a time, not nesp32's 512-byte table. That saves 480
+  bytes of bank 7 and costs about 130 cycles a byte.
 
 ### What has been tested
 

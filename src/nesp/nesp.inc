@@ -1,6 +1,7 @@
 ; nesp: the console's side of the link to a Stick on controller port 2
 ; Ninten-dos 32: a copy of nesp32's nes/lib/nesp.inc (GPL-3.0, src/nesp/LICENSE),
-; changed only to put its code in segment CODE2 in place of CODE.
+; changed to put its code in segment CODE2 in place of CODE, and to add a
+; CRC worked out a nibble at a time (NESP_CRC_NIBBLE).
 ; (docs/PROTOCOL.md). Every ROM that uses a Stick includes this.
 ;
 ; Before including it, a ROM defines
@@ -282,6 +283,46 @@ nesp_reply_len = nesp_rx + NESP_HEADER - 1
     eor nesp_crc_table_hi,x
     sta nesp_crc_hi
     lda nesp_crc_table_lo,x
+    sta nesp_crc_lo
+    rts
+.endproc
+
+.elseif .defined(NESP_CRC_NIBBLE)
+
+; Ninten-dos 32: a nibble at a time, from two 16-byte tables
+; (nesp_crc_nib_hi/lo, in link.inc), which saves 480 bytes of a full bank.
+; About 130 cycles a byte. Destroys A and X.
+.proc nesp_crc
+    eor nesp_crc_hi
+    sta nesp_crc_hi
+    jsr nibble
+nibble:                         ; crc = crc << 4 ^ table[crc >> 12]
+    lda nesp_crc_hi
+    lsr a
+    lsr a
+    lsr a
+    lsr a
+    tax
+    lda nesp_crc_lo
+    lsr a
+    lsr a
+    lsr a
+    lsr a
+    sta nesp_tx_data            ; (free while a CRC is worked out)
+    lda nesp_crc_hi
+    asl a
+    asl a
+    asl a
+    asl a
+    ora nesp_tx_data
+    eor nesp_crc_nib_hi,x
+    sta nesp_crc_hi
+    lda nesp_crc_lo
+    asl a
+    asl a
+    asl a
+    asl a
+    eor nesp_crc_nib_lo,x
     sta nesp_crc_lo
     rts
 .endproc

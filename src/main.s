@@ -25,3 +25,6 @@
         .include "nesp.s"
         .include "bios2.s"
         .include "nav.s"
+        .include "far.s"
+        .include "fardata.s"
+        .include "view.s"

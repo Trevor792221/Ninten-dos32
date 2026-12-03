@@ -31,7 +31,7 @@
 ; ---- what nesp.inc is built for --------------------------------------------
 NESP_RX_MASK     = $1F          ; replies of up to 31 bytes of payload
 NESP_TX_MAX      = 8            ; the longest request: the hello's
-NESP_CRC_TABLE   = 1            ; the table is in RXTX (build/link.inc)
+NESP_CRC_NIBBLE  = 1            ; 32 bytes of table in RXTX (build/link.inc)
 NESP_TIMEOUT     = 2            ; wait up to 2 x 4.15 ms for a reply
 NESP_NMI_ONLY    = 1            ; every exchange is inside the NMI
 NESP_OWN_MEMORY  = 1            ; zero page in nesos.inc, buffers here
