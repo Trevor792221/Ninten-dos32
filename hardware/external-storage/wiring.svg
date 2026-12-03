@@ -1,0 +1,168 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1120 760" width="1120" height="760" font-family="DejaVu Sans Mono, Menlo, Consolas, monospace" font-size="13">
+  <rect width="1120" height="760" fill="#ffffff"/>
+  <defs>
+    <marker id="dot" viewBox="0 0 10 10" refX="5" refY="5" markerWidth="6" markerHeight="6">
+      <circle cx="5" cy="5" r="4" fill="#222"/>
+    </marker>
+  </defs>
+
+  <text x="560" y="34" text-anchor="middle" font-size="20" font-weight="bold">XS-1 external storage: wiring</text>
+  <text x="560" y="56" text-anchor="middle" font-size="12" fill="#555">Ninten-dos 32, branch hardware/external-storage. Signal names as on the nesdev wiki (Expansion port). Lines marked / are active low.</text>
+
+  <!-- ===== J1: console side ===== -->
+  <rect x="30" y="90" width="200" height="470" rx="6" fill="#eef3fb" stroke="#2b4c7e" stroke-width="2"/>
+  <text x="130" y="114" text-anchor="middle" font-weight="bold">J1  console side</text>
+  <text x="130" y="131" text-anchor="middle" font-size="11" fill="#555">Famicom DA-15 pin / NES 48-pin</text>
+
+  <g font-size="12">
+    <text x="42" y="164">+5V      15 / 1,48</text>
+    <text x="42" y="204">GND       1 / 2,47</text>
+    <text x="42" y="264">OUT0     12 / 43</text>
+    <text x="42" y="294">OUT1     11 / 44</text>
+    <text x="42" y="324">OUT2     10 / 45</text>
+    <text x="42" y="354">/OE2      9 / 11</text>
+    <text x="42" y="444">/D1-/D4  7,6,5,4</text>
+    <text x="42" y="460" fill="#555">($4017)  20,15,16,18</text>
+    <text x="42" y="524">all other pins</text>
+    <text x="42" y="540" fill="#555">straight through</text>
+  </g>
+
+  <!-- ===== Power path ===== -->
+  <line x1="230" y1="160" x2="560" y2="160" stroke="#c0392b" stroke-width="2.5"/>
+  <!-- Schottky diode D1 -->
+  <polygon points="560,150 560,170 580,160" fill="#c0392b"/>
+  <line x1="580" y1="150" x2="580" y2="170" stroke="#c0392b" stroke-width="2.5"/>
+  <text x="570" y="142" text-anchor="middle" font-size="11">D1 1N5817</text>
+  <line x1="580" y1="160" x2="700" y2="160" stroke="#c0392b" stroke-width="2.5"/>
+  <line x1="700" y1="160" x2="700" y2="210" stroke="#c0392b" stroke-width="2.5"/>
+  <text x="708" y="200" font-size="11" fill="#c0392b">VSYS</text>
+  <!-- +5V tap for U3 -->
+  <circle cx="300" cy="160" r="4" fill="#c0392b"/>
+  <line x1="300" y1="160" x2="300" y2="185" stroke="#c0392b" stroke-width="2"/>
+  <text x="308" y="182" font-size="11" fill="#c0392b">+5V to U3 VCC, R1-R4</text>
+
+  <!-- ground -->
+  <line x1="230" y1="200" x2="270" y2="200" stroke="#222" stroke-width="2"/>
+  <line x1="270" y1="200" x2="270" y2="212" stroke="#222" stroke-width="2"/>
+  <line x1="258" y1="212" x2="282" y2="212" stroke="#222" stroke-width="2"/>
+  <line x1="262" y1="217" x2="278" y2="217" stroke="#222" stroke-width="2"/>
+  <line x1="266" y1="222" x2="274" y2="222" stroke="#222" stroke-width="2"/>
+  <text x="290" y="216" font-size="11">common GND</text>
+
+  <!-- ===== U2: 74LVC125 input shifter ===== -->
+  <rect x="340" y="225" width="170" height="165" rx="6" fill="#f4f9ee" stroke="#3d7a2a" stroke-width="2"/>
+  <text x="425" y="378" text-anchor="middle" font-weight="bold">U2 74LVC125</text>
+  <text x="425" y="242" text-anchor="middle" font-size="10" fill="#555">VCC 3.3 V, 5 V-tolerant in</text>
+  <g stroke="#222" stroke-width="2">
+    <line x1="230" y1="260" x2="340" y2="260"/>
+    <line x1="230" y1="290" x2="340" y2="290"/>
+    <line x1="230" y1="320" x2="340" y2="320"/>
+    <line x1="230" y1="350" x2="340" y2="350"/>
+    <line x1="510" y1="260" x2="620" y2="260"/>
+    <line x1="510" y1="290" x2="620" y2="290"/>
+    <line x1="510" y1="320" x2="620" y2="320"/>
+    <line x1="510" y1="350" x2="620" y2="350"/>
+  </g>
+  <!-- route U2 inputs at lane y to outputs -->
+  <g font-size="11">
+    <text x="350" y="264">1A→1Y</text>
+    <text x="350" y="294">2A→2Y</text>
+    <text x="350" y="324">3A→3Y</text>
+    <text x="350" y="354">4A→4Y</text>
+    <text x="440" y="264" fill="#555">OUT0</text>
+    <text x="440" y="294" fill="#555">OUT1</text>
+    <text x="440" y="324" fill="#555">OUT2</text>
+    <text x="440" y="354" fill="#555">/OE2</text>
+  </g>
+  <text x="345" y="404" font-size="10" fill="#555">/OE pins of U2 tied to GND</text>
+
+  <!-- ===== U1: Pico ===== -->
+  <rect x="620" y="210" width="280" height="360" rx="8" fill="#fbf3e9" stroke="#a0561b" stroke-width="2"/>
+  <text x="760" y="236" text-anchor="middle" font-weight="bold">U1 Raspberry Pi Pico</text>
+  <text x="760" y="252" text-anchor="middle" font-size="11" fill="#555">RP2040, 3.3 V logic</text>
+  <g font-size="12">
+    <text x="628" y="264">GP7  OUT0 (watch)</text>
+    <text x="628" y="294">GP4  OUT1 (data)</text>
+    <text x="628" y="324">GP5  OUT2 (select)</text>
+    <text x="628" y="354">GP6  /OE2 (clock)</text>
+    <text x="628" y="444">GP0-3 nibble out</text>
+    <text x="628" y="494">GP8  MUX S</text>
+    <text x="628" y="544">GP25 LED (on board)</text>
+    <text x="892" y="304" text-anchor="end">GP16 MISO</text>
+    <text x="892" y="334" text-anchor="end">GP17 CS</text>
+    <text x="892" y="364" text-anchor="end">GP18 SCK</text>
+    <text x="892" y="394" text-anchor="end">GP19 MOSI</text>
+    <text x="892" y="424" text-anchor="end">3V3(OUT)</text>
+  </g>
+
+  <!-- ===== SD card ===== -->
+  <rect x="950" y="270" width="150" height="200" rx="6" fill="#f1eefb" stroke="#5a3d9a" stroke-width="2"/>
+  <text x="1025" y="294" text-anchor="middle" font-weight="bold">J3 microSD</text>
+  <text x="1025" y="310" text-anchor="middle" font-size="11" fill="#555">SPI, 3.3 V, FAT32</text>
+  <g stroke="#222" stroke-width="2">
+    <line x1="900" y1="300" x2="950" y2="330"/>
+    <line x1="900" y1="330" x2="950" y2="360"/>
+    <line x1="900" y1="360" x2="950" y2="390"/>
+    <line x1="900" y1="390" x2="950" y2="420"/>
+    <line x1="900" y1="420" x2="950" y2="450"/>
+  </g>
+  <g font-size="12">
+    <text x="958" y="334">DO</text>
+    <text x="958" y="364">CS</text>
+    <text x="958" y="394">CLK</text>
+    <text x="958" y="424">DI</text>
+    <text x="958" y="454">VDD (GND→GND)</text>
+  </g>
+  <text x="1025" y="490" text-anchor="middle" font-size="10" fill="#555">10k pull-up on DO and CS</text>
+
+  <!-- ===== U3: 74HCT157 mux ===== -->
+  <rect x="340" y="420" width="170" height="120" rx="6" fill="#fdf0f0" stroke="#9a2d2d" stroke-width="2"/>
+  <text x="425" y="442" text-anchor="middle" font-weight="bold">U3 74HCT157</text>
+  <text x="425" y="458" text-anchor="middle" font-size="10" fill="#555">VCC 5 V, /E to GND</text>
+  <g font-size="11">
+    <text x="348" y="478">4Y→</text>
+    <text x="470" y="478">4B</text>
+    <text x="470" y="508">S</text>
+    <text x="400" y="534">4A</text>
+  </g>
+  <!-- Y bus to J1 D lines -->
+  <line x1="230" y1="450" x2="340" y2="470" stroke="#222" stroke-width="5"/>
+  <text x="250" y="485" font-size="11">4 lines</text>
+  <!-- B bus from Pico -->
+  <line x1="510" y1="470" x2="620" y2="440" stroke="#222" stroke-width="5"/>
+  <text x="530" y="490" font-size="11">4 lines</text>
+  <!-- S line -->
+  <line x1="510" y1="505" x2="620" y2="490" stroke="#222" stroke-width="2"/>
+  <text x="612" y="560" text-anchor="end" font-size="10" fill="#555">S=1: device drives</text>
+  <text x="612" y="573" text-anchor="end" font-size="10" fill="#555">S=0: keyboard drives</text>
+  <!-- A bus from J2 -->
+  <line x1="410" y1="540" x2="410" y2="640" stroke="#222" stroke-width="5"/>
+  <!-- pull-ups -->
+  <line x1="410" y1="590" x2="460" y2="590" stroke="#222" stroke-width="2"/>
+  <rect x="460" y="582" width="40" height="16" fill="#fff" stroke="#222" stroke-width="2"/>
+  <text x="510" y="595" font-size="11">R1-R4 10k to +5V</text>
+  <text x="420" y="620" font-size="11">keyboard /D1-/D4</text>
+
+  <!-- ===== J2 pass-through ===== -->
+  <rect x="30" y="640" width="600" height="90" rx="6" fill="#eef3fb" stroke="#2b4c7e" stroke-width="2"/>
+  <text x="330" y="664" text-anchor="middle" font-weight="bold">J2  pass-through: Family BASIC keyboard / data recorder adapter</text>
+  <text x="330" y="684" text-anchor="middle" font-size="11">Same 15-pin layout as J1. Every J1 pin goes straight to the same J2 pin,</text>
+  <text x="330" y="700" text-anchor="middle" font-size="11">except /D1-/D4 of $4017, which go into U3's A inputs.</text>
+  <text x="330" y="716" text-anchor="middle" font-size="11" fill="#555">(+5V, GND, OUT0-2, /OE1, /OE2, $4016 /D1 tape in, /D0 lines, sound, /IRQ)</text>
+  <!-- straight-through bus -->
+  <line x1="130" y1="560" x2="130" y2="640" stroke="#2b4c7e" stroke-width="7"/>
+  <text x="142" y="605" font-size="11" fill="#2b4c7e">straight through</text>
+
+  <!-- ===== legend / notes ===== -->
+  <g font-size="11" fill="#333">
+    <text x="660" y="600" font-weight="bold">Notes</text>
+    <text x="660" y="618">• NES side is 5 V. U2 brings OUT0-2 and /OE2 down to 3.3 V;</text>
+    <text x="660" y="634">  U3 (HCT inputs) takes the Pico's 3.3 V nibble up to 5 V.</text>
+    <text x="660" y="650">• D1 lets USB and the console both power the Pico.</text>
+    <text x="660" y="666">• 0.1 µF across VCC/GND at U2, U3 and J3; 10 µF on +5V.</text>
+    <text x="660" y="682">• The device never touches OUT0 or $4017 D0: those are</text>
+    <text x="660" y="698">  the nesp32's serial line and stay its own.</text>
+    <text x="660" y="714">• Check J1 pins 16 and 18 (/D3, /D4) reach the board on</text>
+    <text x="660" y="730">  an NES: nesdev marks them as conditional.</text>
+  </g>
+</svg>
