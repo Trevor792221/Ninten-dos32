@@ -57,6 +57,7 @@ $(ROM): build/main.o cfg/nesos.cfg
 
 test: $(ROM)
 	$(PYTHON) tools/check_v17.py $(ROM) tests/ref/nesos-v1.7.nes
+	$(PYTHON) tools/check_ovl.py build/nesos.dbg
 	$(PYTHON) tools/gen_romfiles.py build/nesos.dbg build/nesos.lbl --check build/p2/romfiles.inc
 	$(PYTHON) tests/nav_test.py
 	$(PYTHON) tests/prog_test.py

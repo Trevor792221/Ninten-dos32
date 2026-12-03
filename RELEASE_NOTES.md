@@ -1,3 +1,57 @@
+## Ninten-dos 32 build 14
+
+### New: a Bluetooth keyboard
+
+* **A keyboard paired with the nesp32 types in Ninten-dos 32:** at the
+  prompt, in BASIC and in the editor, as the Family BASIC keyboard does.
+  Pair one with `nesp32`, then `pair a keyboard`.
+* Its arrows, Escape, Ctrl+Enter and Ctrl+Escape are the controller's D-pad,
+  B, START and SELECT, as on nesp32's own cartridge, so they work in menus
+  too (the setup screen, `view`). Tab types a space.
+* Every hello now asks for the nesp32's KBD service. Its state is asked for
+  every 2 seconds until a keyboard is connected, then its keys every third
+  frame. The worst frame is 12,784 cycles of 29,780.
+* No key is lost. The keys are asked for only once the last ones are all
+  in the queues, so what's typed while the console is busy waits on the
+  nesp32. A reply that's lost is asked for again with `nesp_again`, which
+  gets the same keys.
+* A firmware with no KBD service gets a hello again without it, and the
+  clock and `install` work as before.
+* It needs a StickS3 and a Bluetooth LE keyboard. A StickC Plus2 has no
+  Bluetooth keyboard.
+
+### Changed
+
+* **`view`'s viewer runs from bank 4 now**, like the `nesp32` setup screen.
+  That left room at the end of bank 6 for the keyboard's NMI code (`NMI6`,
+  `$BD00`), which bank 4 has a copy of, because the NMI can come while
+  either bank is in.
+* `tools/check_ovl.py` (run by `make test`) checks from ld65's debug file
+  that no code in bank 4 uses bank 6's own code or data.
+* `NESP32.SYS` now includes the keyboard's code.
+
+### Tested
+
+* `tests/nesp_test.py` has a model nesp32 with a keyboard: typing, more
+  keys than the queue holds, a busy console, the controller keys, a lost
+  reply, a keyboard asleep, and a firmware with no KBD.
+* All the other tests still pass, and `view` passes its tests from bank 4.
+* Not yet tried on a real console, nesp32 or keyboard.
+
+### Download
+
+| File | What it is |
+|------|------------|
+| **`ninten-dos32-build14.nes`** | The ROM. Mapper 1 (MMC1 / SNROM), 128 KB PRG, 8 KB CHR-RAM, 8 KB battery PRG-RAM. |
+
+| | |
+|---|---|
+| Size | 131,088 bytes |
+| CRC32 | `A2D408D3` |
+| SHA-1 | `5d7aa34c3510c045d5e11970f5a0123233ab6e2b` |
+
+---
+
 ## Ninten-dos 32 build 13
 
 ### New: `nesp32`, the nesp32's setup on the console

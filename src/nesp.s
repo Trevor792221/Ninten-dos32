@@ -99,8 +99,8 @@ NET_MISSES = 3
 ; whatever ran before.
 net_init:
         lda #0
-        ldx #32
-:       sta NET-1,x
+        ldx #32+7               ; (and btkbd.s's, before it)
+:       sta NET-8,x
         dex
         bne :-
         lda #$5A                ; nesp_rng must not be 0
@@ -134,30 +134,20 @@ net_poll:
         beq @go
         dec net_wait+1
 @dec:   dec net_wait
-        rts
+        jmp kb_poll             ; a frame free for the keyboard (btkbd.s)
 
 @go:    lda net_state
         cmp #NS_LINKED
         bcs @time
 
-        lda #NESP_SVC_HTTP      ; SYS HELLO, with HTTP for "install"
-        sta nesp_request + NESP_HELLO_FIXED
-        ldy #1
-        lda net_cfg             ; and NET and KBD while "nesp32" sets it up
-        beq :+
-        lda #NESP_SVC_NET
-        sta nesp_request + NESP_HELLO_FIXED + 1
-        lda #NESP_SVC_KBD
-        sta nesp_request + NESP_HELLO_FIXED + 2
-        ldy #3
-:       jsr nesp_hello
+        jsr kb_hello_svcs       ; SYS HELLO: HTTP, KBD (and NET) (btkbd.s)
+        jsr nesp_hello
         bcs @miss
         lda #0
         sta net_miss
         lda nesp_status
         beq @hi
-        lda #NS_OLD             ; NO_SERVICE or VERSION: update the nesp32
-        sta net_state
+        jsr kb_old              ; NO_SERVICE or VERSION (btkbd.s)
         jmp @retry
 @hi:    lda #NS_LINKED
         sta net_state

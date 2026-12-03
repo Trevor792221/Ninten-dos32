@@ -104,7 +104,7 @@ cmd_view:
         lda #0
         sta v_top
         sta v_top+1
-        jmp v_run
+        jmp v_far
 
 @bank:  lda linebuf,x           ; b:hhhh
         sec
@@ -210,7 +210,7 @@ v_open_bank:
         lda v_addr
         sta v_top
         jsr v_bank_name
-        jmp v_run
+        jmp v_far
 
 ; Open CPU memory: X pages from page A, at v_addr
 v_open_cpu:
@@ -240,7 +240,7 @@ v_open_cpu:
         inx
         iny
         bne :-
-:       jmp v_run
+:       jmp v_far
 str_ram:   .byte "RAM", 0, "WRAM", 0
 str_bank_name: .byte "BANK", 0
 
@@ -287,6 +287,15 @@ v_name_file:
         sta v_name,y
         rts
 
+; The viewer itself runs in bank 4 (banks.s)
+v_far:  lda #<v_run
+        sta cf_vec
+        lda #>v_run
+        sta cf_vec+1
+        lda #4
+        jmp call_far
+
+.segment "OVL"
 ; ---- the viewer ---------------------------------------------------------------
 v_run:
         lda v_ext

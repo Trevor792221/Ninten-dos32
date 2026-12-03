@@ -1,13 +1,13 @@
 # Ninten-dos 32
 
-[![Download beta build 13](https://img.shields.io/badge/Download-Beta%20build%2013%20(.nes)-f0a020?style=for-the-badge&logo=github)](https://github.com/Trevor792221/Ninten-dos32/raw/beta/ninten-dos32-build13.nes)
+[![Download beta build 14](https://img.shields.io/badge/Download-Beta%20build%2014%20(.nes)-f0a020?style=for-the-badge&logo=github)](https://github.com/Trevor792221/Ninten-dos32/raw/beta/ninten-dos32-build14.nes)
 
 The button gets the newest beta build from the `beta` branch. What changed
 in it is in [`RELEASE_NOTES.md`](RELEASE_NOTES.md).
 
 **Build numbers.** Every beta build has a number, one more than the build
-before. It's in the ROM's file name (`ninten-dos32-build13.nes`) and in what
-`ver` prints (`NINTEN-DOS 32 beta build 13`). The number is kept in the
+before. It's in the ROM's file name (`ninten-dos32-build14.nes`) and in what
+`ver` prints (`NINTEN-DOS 32 beta build 14`). The number is kept in the
 `BUILD` file. For a new beta build: add 1 to `BUILD`, run `make test`, then
 `make dist`. `make dist` puts the ROM in place of the last one and prints its
 CRC32 and SHA-1 for the release notes. Then update the button above, and
@@ -20,12 +20,21 @@ The nesp32 is an ESP32 on Wi-Fi that answers the console over a serial line,
 and Ninten-dos 32 uses it to keep its clock right.
 
 **Status: beta.** Builds go on the `beta` branch, with the ROM as
-[`ninten-dos32-build13.nes`](ninten-dos32-build13.nes) and what changed in
+[`ninten-dos32-build14.nes`](ninten-dos32-build14.nes) and what changed in
 [`RELEASE_NOTES.md`](RELEASE_NOTES.md). Nothing is released as stable until
 it has been tried on a real console.
 
 ## What's new over NESOS v1.7
 
+* **A Bluetooth keyboard.** A keyboard paired with the nesp32 types at the
+  prompt, in BASIC and in the editor, as the Family BASIC keyboard does.
+  Pair one with `nesp32`, then `pair a keyboard`. Its arrows, Escape,
+  Ctrl+Enter and Ctrl+Escape are the controller's D-pad, B, START and
+  SELECT, so they work in menus too (the setup screen, `view`). It needs a
+  StickS3 and a Bluetooth LE keyboard. The nesp32 holds keys typed while the
+  console is busy until it's ready for them, so none are lost. A nesp32
+  firmware with no keyboard service is said hello to again without it, and
+  everything else works as before.
 * **`nesp32`: set up the nesp32 from the console.** No other ROM is needed
   to put the nesp32 on Wi-Fi or to pair a Bluetooth keyboard with it. The
   `nesp32` command opens a setup screen that shows the Wi-Fi state (the
@@ -38,9 +47,8 @@ it has been tried on a real console.
   * **pair a keyboard:** put it in pairing mode, choose it from the list.
   * **forget** the network or the keyboard.
 
-  The nesp32 keeps both over power-off. Bluetooth is on only while the setup
-  screen is open (the nesp32's hello asks for its keyboard service only
-  then). Up and down choose, A does it, B leaves.
+  The nesp32 keeps both over power-off. Up and down choose, A does it, B
+  leaves.
 * **Programs load from the disk.** Programs are now files on the disk in NXE
   format (Ninten-dos eXecutable), not code built into the ROM. Type a
   program's name, or `run NAME`, to start it. `run` on its own lists the
@@ -186,8 +194,11 @@ py65.
   routines, which read those tables, but none of bank 6's code. MMC1's
   register is written a bit at a time, so each switch starts by resetting
   it, and the bank is noted before it's written: a write that a task
-  switch cuts short is written again whole. The `nesp32` setup screen is
-  the first thing there. About 8 KB of bank 4 is free for more.
+  switch cuts short is written again whole. The `nesp32` setup screen and
+  `view`'s viewer are there, about 4 KB, and `tools/check_ovl.py` (run by
+  `make test`) checks that none of it uses bank 6's own code or data.
+  The Bluetooth keyboard's NMI code is at the end of bank 6 (`NMI6`,
+  `$BD00`), and bank 4 has a copy of it there too.
 * **Exchanges happen inside the NMI.** NESOS switches tasks in its NMI, so
   the link can't be used from a task (an NMI in the middle of a byte would
   ruin it). At most one exchange is made per frame, after the NMI's other

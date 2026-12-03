@@ -4,8 +4,8 @@
 ; A screen like the BIOS's.  It does what nesp32's Setup program does, with
 ; the same services: NET for Wi-Fi (scan, name, password, join, forget) and
 ; KBD for a keyboard (scan, pair, forget).  The nesp32 keeps both over
-; power-off.  While this runs, the hello asks for NET and KBD (net_cfg);
-; after, for HTTP alone again, which turns Bluetooth off.
+; power-off.  While this runs, the hello asks for NET too (net_cfg); every
+; hello asks for HTTP and KBD (btkbd.s), so a keyboard paired here types.
 ;
 ; This is code in bank 4 (banks.s): it calls only bank 7's routines, which
 ; read the copy of bank 6's tables at the start of bank 4.  Its exchanges go

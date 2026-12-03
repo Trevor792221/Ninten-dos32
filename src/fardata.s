@@ -67,7 +67,7 @@ ds_video:    .byte "the screen: rows and sprites", KEY_NL, 0
 ds_console:  .byte "the 30x18 terminal", KEY_NL, 0
 ds_keyboard: .byte "on-screen keyboard and the", KEY_NL, "line editor", KEY_NL, 0
 ds_famikey:  .byte "Family BASIC keyboard driver", KEY_NL, 0
-ds_nesp32:   .byte "the nesp32 link on port 2,", KEY_NL, "the network clock and the", KEY_NL, "nesp32 setup", KEY_NL, 0
+ds_nesp32:   .byte "the nesp32 link on port 2:", KEY_NL, "the network clock, its setup", KEY_NL, "and a Bluetooth keyboard", KEY_NL, 0
 ds_fs:       .byte "the disk: files kept in the", KEY_NL, "cartridge's battery RAM", KEY_NL, 0
 ds_tape:     .byte "Famicom Data Recorder", KEY_NL, 0
 ds_shell:    .byte "the command line, its", KEY_NL, "commands (C:\BIN) and folders", KEY_NL, 0

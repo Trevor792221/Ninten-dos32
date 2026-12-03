@@ -217,7 +217,7 @@ class SetupScreen(unittest.TestCase):
         print('\nsetup: worst frame %d cycles' % s.worst)
         self.assertLess(s.worst, 22000)
         hellos = [p for svc, op, p in line.requests if svc == 0 and op == 0]
-        self.assertTrue(any(p.endswith(bytes([7, 1, 6])) for p in hellos), hellos)
+        self.assertTrue(any(p.endswith(bytes([7, 6, 1])) for p in hellos), hellos)
 
     def test_wrong_password(self):
         line = Stick()

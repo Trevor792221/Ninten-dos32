@@ -36,7 +36,7 @@ FILES = {
     'FAMIKEY':  ['src/famikey.s'],
     'NESP32':   ['src/nesp.s', 'src/nesp/nesp.inc', 'build/link.inc', 'src/fetch_a.s',
                  'src/fetch_b.s', 'src/mailbox.s', 'src/mailbox_req.s',
-                 'src/setup.s'],
+                 'src/setup.s', 'src/btkbd.s'],
     'FS':       ['src/fs.s'],
     'TAPE':     ['src/tape.s'],
     'SHELL':    ['src/shell.s', 'src/commands.s', 'src/nav.s', 'src/fardata.s',

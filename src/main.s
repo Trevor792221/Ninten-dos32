@@ -31,3 +31,4 @@
         .include "prog.s"
         .include "banks.s"
         .include "setup.s"
+        .include "btkbd.s"

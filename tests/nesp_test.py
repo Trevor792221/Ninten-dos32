@@ -32,6 +32,7 @@ TICK = 0x22
 CLK_SEC, CLK_MIN, CLK_HOUR = 0x23, 0x24, 0x25
 SET_TZ, SET_DST = 0x640A, 0x640B
 NTSC_FRAME = 29780
+PADQ_HEAD, PADQ_TAIL = 0x2A, 0x2B
 ACCESS = 3              # sta/lda/bit abs touch the bus on their 4th cycle
 
 
@@ -71,6 +72,7 @@ class Nesp32:
         self.requests = []              # (service, op, payload)
         self.low_since = None
         self.longest_low = 0
+        self.services = {1, 6, 7}       # NET, KBD, HTTP (SYS is always)
 
     # ---- console -> nesp32 ----
     def write(self, value, cyc):
@@ -131,6 +133,9 @@ class Nesp32:
         status = 0
         if svc == 0 and op == 0:
             data = [1, 0, 4, 0, 2, 120, 0]         # protocol, 0.4.0, StickS3
+            lacks = [s for s in payload[7:] if s not in self.services]
+            if lacks:                               # NO_SERVICE, and which
+                status, data = 0x80, data[:6] + [len(lacks)] + lacks
         elif svc == 0 and op == 4:
             s = self.seconds
             data = [1 if self.known else 0, s & 255, s >> 8 & 255, s >> 16 & 255, s >> 24 & 255]
@@ -278,7 +283,7 @@ class Link(unittest.TestCase):
         for _ in range(40):
             worst = max(worst, c.frame())
         self.assertEqual(line.requests[0][:2], (0, 0))
-        self.assertEqual(line.requests[0][2], bytes([1]) + b'ND32' + bytes([1, 0x1F, 0x07]))  # + HTTP
+        self.assertEqual(line.requests[0][2], bytes([1]) + b'ND32' + bytes([1, 0x1F, 0x07, 0x06]))  # + HTTP, KBD
         self.assertEqual(line.requests[1], (0, 4, b''))
         self.assertEqual(net(c, 'net_known'), 1)
         self.assertEqual((c.m[CLK_HOUR], c.m[CLK_MIN], c.m[CLK_SEC]), (6, 34, 56))
@@ -425,7 +430,7 @@ class Download(unittest.TestCase):
         self.assertTrue(all(r[0] == 7 for r in line.requests[n:]), 'nothing else meanwhile')
         for _ in range(4000):
             c.frame()
-        self.assertEqual(line.requests[-1][:2], (0, 4), 'then the clock again')
+        self.assertIn((0, 4), [r[:2] for r in line.requests[-5:]], 'then the clock again')
 
 
 class LocalTime(unittest.TestCase):
@@ -477,6 +482,149 @@ class LocalTime(unittest.TestCase):
             cycles = max(cycles, c.mpu.processorCycles - c0)
         print('\nlocal time: %d cycles at the most' % cycles)
         self.assertLess(cycles, 20000)
+
+
+class Keys(Nesp32):
+    """A nesp32 with a Bluetooth keyboard connected (KBD, docs/PROTOCOL.md)."""
+
+    def __init__(self, typed=b'', kbd=4, **kw):
+        super().__init__(seconds=NOW, **kw)
+        self.typed = list(typed)
+        self.kbd = kbd
+        self.keys_asked = 0
+        self.held = None                # the last KEYS reply, for nesp_again
+        self.drop = 0                   # replies to lose
+
+    def service(self, svc, op, p):
+        if svc == 6 and op == 0:
+            return 0, [self.kbd, 0, 7] + list(b'K3 Mini')
+        if svc == 6 and op == 1:
+            self.keys_asked += 1
+            n = min(16, len(self.typed))
+            keys, self.typed = self.typed[:n], self.typed[n:]
+            return 0, [n] + keys
+        return 0x81, []
+
+    def answer(self, svc, op, seq, payload, cyc):
+        if svc == 6 and op == 1 and self.held and self.held[0] == seq:
+            data = self.held[1]                     # the same request again
+            body = [svc, 0, seq, len(data)] + data
+            c = crc16(bytes(body))
+            self.reply = (cyc + self.latency, [0xA5] + body + [c >> 8, c & 255])
+        else:
+            super().answer(svc, op, seq, payload, cyc)
+            if svc == 6 and op == 1:
+                f = self.reply[1]
+                self.held = (seq, f[5:5 + f[4]])
+        if self.drop:
+            self.drop -= 1
+            self.reply = None
+
+
+class BtKeyboard(unittest.TestCase):
+    """A Bluetooth keyboard's keys into the queues getkey reads (btkbd.s)"""
+
+    KBQ, KBQ_HEAD, KBQ_TAIL = 0x63E4, 0x3A, 0x3B
+
+    def kbq(self, c):
+        out = []
+        while c.m[self.KBQ_TAIL] != c.m[self.KBQ_HEAD]:
+            out.append(c.m[self.KBQ + c.m[self.KBQ_TAIL]])
+            c.m[self.KBQ_TAIL] = (c.m[self.KBQ_TAIL] + 1) & 7
+        return bytes(out)
+
+    def pads(self, c):
+        q, h, t = c.lab['padq'], PADQ_HEAD, PADQ_TAIL
+        out = []
+        while c.m[t] != c.m[h]:
+            out.append(c.m[q + c.m[t]])
+            c.m[t] = (c.m[t] + 1) & 7
+        return out
+
+    def test_typing(self):
+        line = Keys(b'dir\n')
+        c = Console(line)
+        worst = 0
+        for _ in range(600):
+            worst = max(worst, c.frame())
+        self.assertEqual(self.kbq(c), b'dir\r')        # Enter is KEY_ENTER
+        print('\nkeyboard: worst frame %d cycles' % worst)
+        self.assertLess(worst, 22000)
+
+    def test_more_than_the_queue_holds(self):
+        text = b'echo the quick brown fox jumps\n'
+        line = Keys(text)
+        c = Console(line)
+        got = b''
+        for _ in range(900):
+            c.frame()
+            for _ in range(3):                          # a slow reader
+                if c.m[self.KBQ_TAIL] != c.m[self.KBQ_HEAD]:
+                    got += bytes([c.m[self.KBQ + c.m[self.KBQ_TAIL]]])
+                    c.m[self.KBQ_TAIL] = (c.m[self.KBQ_TAIL] + 1) & 7
+        got += self.kbq(c)
+        self.assertEqual(got, text.replace(b'\n', b'\r'))
+
+    def test_waits_while_the_console_is_busy(self):
+        line = Keys(b'abcdefghijklmnopqrstuvwxyz')
+        c = Console(line)
+        for _ in range(600):                            # nobody reads
+            c.frame()
+        asked = line.keys_asked
+        self.assertEqual(len(line.typed), 10)           # 16 taken, 10 still there
+        for _ in range(60):
+            c.frame()
+        self.assertEqual(line.keys_asked, asked)        # none asked for meanwhile
+        got = b''
+        for _ in range(120):
+            got += self.kbq(c)
+            c.frame()
+        self.assertEqual(got + self.kbq(c), b'abcdefghijklmnopqrstuvwxyz')
+
+    def test_controller_keys(self):
+        line = Keys(bytes([0x11, 0x12, 0x13, 0x14, 0x1B, 0x17, 0x18, 0x08, 0x09]))
+        c = Console(line)
+        for _ in range(600):
+            c.frame()
+        self.assertEqual(self.pads(c), [0x08, 0x04, 0x02, 0x01, 0x40, 0x10, 0x20])
+        self.assertEqual(self.kbq(c), b'\x08 ')
+
+    def test_lost_reply_loses_no_keys(self):
+        line = Keys(b'')
+        c = Console(line)
+        for _ in range(400):                            # connected, polling
+            c.frame()
+        line.typed = list(b'hello')
+        line.drop = 1
+        for _ in range(120):
+            c.frame()
+        self.assertEqual(self.kbq(c), b'hello')
+
+    def test_no_keyboard_connected(self):
+        line = Keys(b'x', kbd=3)                        # paired, asleep
+        c = Console(line)
+        for _ in range(1200):
+            c.frame()
+        self.assertEqual(line.keys_asked, 0)
+        states = [r for r in line.requests if r[:2] == (6, 0)]
+        self.assertLessEqual(len(states), 12)           # every 2 seconds
+        line.kbd = 4                                    # a key wakes it
+        for _ in range(200):
+            c.frame()
+        self.assertEqual(self.kbq(c), b'x')
+
+    def test_firmware_with_no_kbd(self):
+        line = Keys(b'x')
+        line.services = {7}
+        c = Console(line)
+        for _ in range(900):
+            c.frame()
+        hellos = [p for svc, op, p in line.requests if (svc, op) == (0, 0)]
+        self.assertEqual(hellos[0][7:], bytes([7, 6]))
+        self.assertEqual(hellos[-1][7:], bytes([7]))    # again, without KBD
+        self.assertGreaterEqual(c.state(), 2)           # linked: the clock works
+        self.assertEqual(net(c, 'date_year', 2), 2026)
+        self.assertFalse([r for r in line.requests if r[0] == 6])
 
 
 if __name__ == '__main__':
