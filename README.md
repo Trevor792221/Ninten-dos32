@@ -1,5 +1,10 @@
 # Ninten-dos 32
 
+[![Download the latest beta build](https://img.shields.io/badge/Download-Beta%20build%20(.nes)-f0a020?style=for-the-badge&logo=github)](https://github.com/Trevor792221/Ninten-dos32/raw/beta/ninten-dos32.nes)
+
+The button always gets the newest beta build from the `beta` branch. What
+changed in it is in [`RELEASE_NOTES.md`](RELEASE_NOTES.md).
+
 Ninten-dos 32 is [NESOS](https://github.com/Trevor792221/NESOS) v1.7, a small
 preemptive multitasking operating system for the NES / Famicom, made to work
 with a [nesp32](https://github.com/Armitage64/nesp32) on controller port 2.
