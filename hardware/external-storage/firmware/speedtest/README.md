@@ -72,6 +72,7 @@ The protocol's own commands (README section 6) plus five for testing:
 | `$42` | STATS | none | 11 counters, 4 bytes each: halves, preambles, syncs, guard lost, training bad, symbol lost, header bad, gap lost, CRC bad, good packets, packets sent |
 | `$43` | SETPROFILE | B, E, D (2 bytes each, CPU cycles) | none; replies in the old timing, then uses the new one |
 | `$44` | CLEARSTATS | none | none |
+| `$45` | TIME | none | XS-1's clock in µs (4 bytes): Ninten-dos 32's `xs speed` and `xs echo` time themselves with it |
 | `$02`–`$0A` | the file commands | | status `NOCARD` |
 
 ## What can be tested today
@@ -86,12 +87,19 @@ The protocol's own commands (README section 6) plus five for testing:
    `tsave` on the console. The tape format's 1 and 2 kHz tones come out of
    the SAVE jack: a first look at that circuit, before `jacktest out` exists.
 
-Once the console has an XSP driver:
+With Ninten-dos 32 build 15 or later on the console (its `jacktest` and
+`xs` commands):
 
-4. **`stream`**: the console only reads, and checks the pattern.
-5. **Requests both ways:** `HELLO`, then `PATTERN` and `ECHO` in a loop,
-   `SETPROFILE` to try faster timings without reflashing, and `STATS` to
+4. **`jacktest`**: the console asks XS-1 to play the sweep and times it,
+   with no button or phone. **`jacktest out`**: the console plays the sweep
+   on SAVE and prints what XS-1 measured.
+5. **`xs`**, then **`xs speed`** (512-byte blocks from XS-1) and **`xs echo`**
+   (there and back): good and bad blocks, and bytes a second.
+6. **`xs profile 1`** or **`xs profile B E D`** to try faster timings without
+   reflashing, **`xs up B D`** for the console's own, and **`xs stats`** to
    see what XS-1 lost.
+7. **`stream`** here with **`xs stream`** on the console: the console only
+   reads.
 
 ## Files
 

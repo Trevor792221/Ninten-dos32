@@ -28,7 +28,7 @@
 #define PIN_LED  PICO_DEFAULT_LED_PIN
 #endif
 
-#define FW_VERSION 0x0001       // 0.1
+#define FW_VERSION 0x0002       // 0.2: TIME
 #define NTSC_HZ  1789773.0f
 #define PAL_HZ   1662607.0f
 
@@ -275,6 +275,10 @@ static void handle_request(const xsp_rx_t *rx) {
         reply_len = 1 + 4 * (int)(sizeof v / sizeof *v);
         break;
     }
+    case XSP_TIME:                               // XS-1's clock, us, for the
+        put32(reply + 1, time_us_32());          //   console's bytes a second
+        reply_len = 5;
+        break;
     case XSP_CLEARSTATS:
         memset(&st_up, 0, sizeof st_up);
         tx_packets = 0;

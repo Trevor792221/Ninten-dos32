@@ -35,7 +35,7 @@ enum {
     XSP_DELETE = 0x09, XSP_RENAME = 0x0A, XSP_SETDATE = 0x0B, XSP_SWEEP = 0x0C,
     // speed-test commands (this firmware only)
     XSP_ECHO = 0x40, XSP_PATTERN = 0x41, XSP_STATS = 0x42,
-    XSP_SETPROFILE = 0x43, XSP_CLEARSTATS = 0x44,
+    XSP_SETPROFILE = 0x43, XSP_CLEARSTATS = 0x44, XSP_TIME = 0x45,
 };
 
 // Status codes (first payload byte of a reply)
