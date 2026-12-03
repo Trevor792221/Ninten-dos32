@@ -12,12 +12,13 @@ console, the expansion port or the nesp32. Ninten-dos 32 sends it commands
 (list, open, read, write, delete) as a tone on the SAVE jack, and XS-1 looks
 the file up on its card and plays the answer back into the LOAD jack.
 
-The signal back to the console is the one NESOS's `vidin` already reads on
-real hardware (Turbo), or its faster Half signal once that has been proven.
-XS-1 makes it from a timer instead of a sound card, so its edges are exact.
+It has **its own protocol, XSP** (sections 3 and 4), made for this link: a
+storage device that answers with exact edges from a timer, rather than audio
+from a phone or a tape. It doesn't use the tape format or `vidin`'s.
 
-The first version of this spec put XS-1 on the expansion port's `$4016` /
-`$4017` lines. It is in this branch's history (commit `fb9e774`).
+Earlier versions of this spec are in this branch's history: the
+expansion-port design (`fb9e774`) and a tape-jack design built on `vidin`'s
+signal (`fd299cb`).
 
 ![Wiring diagram](wiring.svg)
 
@@ -25,9 +26,9 @@ The first version of this spec put XS-1 on the expansion port's `$4016` /
 
 1. [What the jacks give us](#1-what-the-jacks-give-us)
 2. [Hardware](#2-hardware)
-3. [Signals](#3-signals)
-4. [A session](#4-a-session)
-5. [Packets](#5-packets)
+3. [XSP: the signal](#3-xsp-the-signal)
+4. [XSP: packets](#4-xsp-packets)
+5. [A session](#5-a-session)
 6. [Commands](#6-commands)
 7. [The card](#7-the-card)
 8. [Ninten-dos 32 side](#8-ninten-dos-32-side)
@@ -39,34 +40,45 @@ The first version of this spec put XS-1 on the expansion port's `$4016` /
 
 | Jack | Console side | Direction |
 |---|---|---|
-| SAVE | `$4016` bit 0 (OUT0) written as a level, out through the keyboard's tape circuit | console → XS-1 |
-| LOAD | in through the keyboard's tape circuit: high-passed at about 800 Hz, turned into a level, read on `$4016` bit 1 while bit 2 is 1 | XS-1 → console |
+| SAVE | `$4016` bit 0 (OUT0) written as a level, out through the keyboard's tape circuit | console → XS-1 ("up") |
+| LOAD | in through the keyboard's tape circuit: high-passed at about 800 Hz, turned into a level, read on `$4016` bit 1 while bit 2 is 1 | XS-1 → console ("down") |
 
 What that means for the design:
 
-* **Half duplex.** One cable each way, but the console can't time an incoming
-  signal while it is writing one, so the two take turns.
-* **Edges, not levels.** The LOAD input is AC-coupled, so a level that stays
-  put fades away. Everything is sent as whole square-wave cycles whose
-  lengths carry the bits, as the tape format and `vidin` do. The console
-  times half cycles and adds their halves, so a signal that arrives inverted
-  or lopsided still reads right.
+* **Half duplex.** One cable each way, but the console can't time an
+  incoming signal while it is writing one, so the two take turns.
+* **Edges, not levels.** The LOAD input is AC-coupled, so a level that
+  stays put fades away. Bits are carried by the time between edges, and no
+  gap between edges is long enough to fade (section 3).
 * **`$4016` bit 2 stays 1 for the whole session.** On a real keyboard,
   switching the recorder input off and on again leaves it reading wrong for
   about a millisecond while the capacitor recharges. Emulators don't show
   this. NESOS v1.10 fixed `vidin`, `tload` and `CLOAD` for it: the B-button
-  check now strobes the pad with `$05` / `$04` instead of `$01` / `$00`, and
+  check strobes the pad with `$05` / `$04` instead of `$01` / `$00`, and
   only every 16th time. **Ninten-dos 32 still has v1.7's `tape_cancel`**,
   which writes `$01` then `$00`, so its `tload` is likely to miss on a real
   keyboard until that fix is brought over (section 8).
 * **OUT0 is shared.** It is also the controller latch and the nesp32's
-  serial line, so the SAVE jack carries pad strobes and nesp32 traffic all the
-  time. XS-1 only takes a request that starts with a leader, a sync and a good
-  header. The nesp32 sees a request as noise, the same as it sees `tsave`.
-* **The console counts cycles.** Like `tsave`, `tload` and `vidin`, the
-  driver keeps the NMI off while it sends or listens, so the task switcher,
-  the screen updates and the clock wait. The clock is put right by the
-  nesp32's resync once a minute.
+  serial line, so the SAVE jack carries pad strobes and nesp32 traffic all
+  the time. XS-1 only takes a packet that starts with a preamble, a sync and
+  a good header. The nesp32 sees a request as noise, the same as it sees
+  `tsave`.
+* **The console counts cycles.** Like `tsave` and `tload`, the driver keeps
+  the NMI off while it sends or listens, so the task switcher, the screen
+  updates and the clock wait. The clock is put right by the nesp32's resync
+  once a minute.
+
+What NESOS's video work has already measured on this link, which XSP is
+sized from:
+
+* The console's reader is the limit, not the audio: about 34 CPU cycles per
+  timing step, plus its work after each edge.
+* Tones up to about 16 kHz came through the keyboard's input circuit on
+  real hardware (`linktest`).
+* Steps of 68 CPU cycles or more (`vidin`'s Turbo, about 12,000 bit/s) are
+  proven on hardware. 34-cycle steps (Half, about 24,000 bit/s) work in
+  simulation, not yet on hardware.
+* Nothing has been measured through the SAVE jack.
 
 ## 2. Hardware
 
@@ -81,15 +93,15 @@ What that means for the design:
 | C1, C2 | 1 µF | block DC both ways |
 | R1, R2 | 100 kΩ | bias the SAVE signal to mid-supply |
 | R5 | 1 MΩ | comparator hysteresis, so noise doesn't make extra edges |
-| R3, R4 | 3.3 kΩ, 1 kΩ | divide the Pico's 3.3 V edges to about 0.8 V p-p for LOAD, about what a phone's headphone output gave `vidin` (2.2 kΩ for about 1 V) |
-| SW1 | push button | optional: on its own, says hello on the LED; later, picks a file for plain `tload` (section 11) |
+| R3, R4 | 3.3 kΩ, 1 kΩ | divide the Pico's 3.3 V edges to about 0.8 V p-p for LOAD, about what a phone's headphone output gives (2.2 kΩ for about 1 V) |
+| SW1 | push button | starts a `jacktest` sweep (section 10) |
 | D | the Pico's LED | on while a file is open for writing or a card write is pending |
 | S1 | DPDT switch, two more jacks | optional: hand the jacks to a real data recorder instead |
 
-The comparator's reference input sits at the same bias as the signal, through
-100 kΩ and 1 µF, so the threshold follows the signal's middle. The microSD
-module should be a bare 3.3 V one (or have its regulator bypassed), since it
-runs from the Pico's 3V3 pin.
+The comparator's reference input sits at the same bias as the signal,
+through 100 kΩ and 1 µF, so the threshold follows the signal's middle. The
+microSD module should be a bare 3.3 V one (or have its regulator bypassed),
+since it runs from the Pico's 3V3 pin.
 
 ### Pins
 
@@ -102,147 +114,117 @@ runs from the Pico's 3V3 pin.
 | LED | GP25 (on the Pico) |
 | power | USB (VBUS) |
 
-## 3. Signals
+## 3. XSP: the signal
 
-### XS-1 → console: `vidin`'s modulation
+### Symbols: one half cycle, two bits
 
-What NESOS has measured (tools/vidstream.py makes the audio, src/vidin.s
-reads it):
-
-| Signal | Raw bit rate | Where it has worked |
-|---|---|---|
-| Fast | about 6,300 bit/s | real hardware |
-| **Turbo** | about 12,000 bit/s (1.5 KB/s) | **real hardware**: video start to finish, 199 packets good, 5 lost |
-| Half, 2-sample steps | about 17,500 bit/s | the emulator only (135 good, 0 bad); replaced |
-| **Half**, 1-sample steps | about 24,000 bit/s at 48 kHz (3 KB/s) | simulated console (clean with ±3 CPU cycles of wobble per edge) and the emulator (0–6 % lost); **not tried on hardware** |
-
-Higher audio sample rates don't make it faster: the limit is the console,
-about 34 CPU cycles per step plus the reader's work after each edge. The link
-test passed tones up to about 16 kHz on hardware, so the jack and the circuit
-have room to spare.
-
-XS-1 uses the same packet shape as `vidin` (leader, sync, training, header,
-payload, Fletcher sum) and the same symbols, but it times each half cycle in
-CPU cycles instead of rounding to audio samples:
-
-* **Turbo:** first half at least 100 CPU cycles, second at least 64, step D
-  at least 68, split between the halves (at PAL speed, the slowest). 2 bits
-  a cycle.
-* **Half:** each half on its own is B + kD (k = 0–3), 4 bits a cycle; first
-  half B at least 90 CPU cycles, second at least 48, and D about 34
-  (the 1-sample step at 48 kHz).
-* **Leader and sync stay the Fast ones** (5.5 kHz leader, 1.6 kHz sync), so
-  the console finds a packet the same way at every speed. A Half packet's
-  sync is the 16-step one, as in `vidin`.
-* The console learns B and D from each packet's training cycles, so it reads
-  XS-1 at whatever speed XS-1 chooses, NTSC or PAL.
-
-The Pico's edges have no audio chain behind them (no sound card, no
-resampling, no lossy codec), which is the clean, wired, lossless connection
-Half needs. XS-1 starts with Turbo, and `HELLO` (section 6) moves a session
-to Half once bring-up shows it holds.
-
-### Console → XS-1: the same symbols, sent on OUT0
-
-The console writes OUT0 with cycle-counted delays, as `tsave` does, using the
-Turbo symbols to start with. The Pico times every edge to well under a
-microsecond, so it can read them without training; the training cycles are
-sent anyway, so the console can pick its own B and D.
-
-**This direction hasn't been measured.** The SAVE jack goes through the
-keyboard's output circuit, which the link test didn't cover. `jacktest out`
-(section 10) measures it: the console plays the tone sweep on OUT0 and XS-1
-times it. Until then, plan on Turbo's rate.
-
-### What a transfer costs
-
-From the raw rates and the packet overheads above (128 Fast leader cycles,
-training, header, a 0.18 ms leader cycle), for one 512-byte block, the size of
-a program slot:
-
-| | Turbo | Half |
-|---|---|---|
-| a 512-byte block from the card | about 0.4 s | about 0.2 s |
-| the whole 4.5 KB `C:\` disk | about 4 s | about 2 s |
-
-plus each request on the way out, which is a few bytes except for `WRITE`.
-These are worked out, not measured. Storage packets are much longer than
-video's, so less of the airtime goes to leaders than the 30–50 % video loses.
-
-## 4. A session
-
-```mermaid
-sequenceDiagram
-    participant C as Console (6502)
-    participant X as XS-1 (Pico)
-    Note over C: NMI off, $4016 = $05 (bit 2 on), wait 2 ms
-    C->>X: SAVE: leader, sync, training, header, request, sum
-    Note over C: straight to listening (vid_sync), 300 ms limit
-    X-->>C: LOAD: leader while it works (busy)
-    X-->>C: sync, training, leader, sync, header, leader, sync, reply, sum
-    alt more blocks
-        C->>X: next request
-    else done
-        Note over C: $4016 = OUT0_MARK, NMI on
-    end
-```
-
-1. **Start.** The console turns the NMI off and writes `$05` to `$4016`:
-   recorder input on, OUT0 high. It waits 2 ms for the input to settle. From
-   here to the end of the session every `$4016` write keeps bit 2 set,
-   including the B-button checks (`$05` / `$04`, as NESOS's `vid_cancel`).
-2. **Request.** The console sends one request packet on OUT0 (section 5).
-3. **Listen.** At once it starts hunting for a leader on `$4016` bit 1, the
-   way `vid_sync` does. No leader within 300 ms means XS-1 isn't there, or the
-   request was lost: send it again, up to 3 times.
-4. **Busy.** XS-1 starts its leader as soon as the request checks out, and
-   keeps it going while it reads the card. So the console calibrates while it
-   waits, and a slow card costs leader time, not a timeout. XS-1 keeps the
-   leader to 250 ms at most; past that it sends a reply with status
-   `IOERR`.
-5. **Reply.** One reply packet. A bad sum, or a lost sync or header, means
-   the console sends the same request again with the same sequence number.
-6. **Next or end.** For a multi-block copy the console goes straight on to
-   the next request, with the NMI still off. At the end it writes `OUT0_MARK`
-   to `$4016` and turns the NMI back on.
-
-**The NMI stays off for the whole session.** Ninten-dos 32's NMI reads the pad
-with `$01` / `$00`, which would switch the input off between blocks, and its
-nesp32 exchange toggles OUT0, which goes straight out of the SAVE jack. The
-4.5 KB disk takes a few seconds, which is no worse than `tload`.
-
-**XS-1 sends only when asked.** It never plays anything into LOAD on its
-own, so `tload` and `vidin` with a real recorder behind S1 are unaffected.
-
-## 5. Packets
-
-Both directions use `vidin`'s packet shape. Its header byte 0 is
-`type << 4 | length high`; types 1–3 are video (setup, spans, end), so XS-1
-uses 4 and 5.
+Every **half cycle** (the time from one edge to the next) carries 2 bits by
+its length:
 
 ```text
-leader     64+ Fast cycles (console → XS-1: 16 are enough; the Pico
-           doesn't need to calibrate)
-sync, guard
-training   4 cycles of the shortest symbol, 4 of the longest
-leader     56 cycles (the console builds VTAB here: about 11,000 CPU cycles)
-sync, guard
-header     type << 4 | length high, length low, (the two added + $5A)
-leader     6 cycles
-sync, guard
-payload    length bytes, then the Fletcher sum: lo = sum of the bytes,
-           hi = sum of the running lo values
-trailer    2 leader cycles
+half = B + k * D        k = 0, 1, 2, 3  (the 2 bits)
 ```
 
-| Type | Direction | Payload |
-|---|---|---|
-| 4 | console → XS-1 | request: command, sequence number, arguments (section 6) |
-| 5 | XS-1 → console | reply: status, sequence number, data |
+A byte is 4 halves, high bits first. Each half stands on its own, so it
+doesn't matter which way up the signal arrives, and the reader never has to
+pair halves.
 
-The largest payload is `vidin`'s VMAX, 766 bytes: room for a 512-byte block
-and its header bytes. XS-1 keeps its last reply, so a repeated request (same
-sequence number) gets the same reply again and a `WRITE` is never done twice.
+All times are in **CPU cycles of the console**. XS-1 learns the console's
+clock from the first packet's preamble, which the console times by counting
+cycles (section 9), so the same numbers work on NTSC, PAL and Dendy.
+
+### Down: XS-1 → console
+
+The console times each half with a polling loop and turns the count into a
+symbol with a table, so what limits B is the console's own work after each
+edge:
+
+| Half | Length | Why |
+|---|---|---|
+| halves 2, 3, 4 of a byte | B + kD | after the edge: look up the symbol, shift it into the byte, back to polling |
+| half 1 of a byte | B + E + kD | E covers storing the byte before it and moving the pointer on |
+
+XS-1's edges are exact, so all the margin is for the console's polling
+granularity: a step D has to be well over one polling count. Two profiles,
+picked in `HELLO`:
+
+| Profile | B | E | D | Raw rate, NTSC | Status |
+|---|---|---|---|---|---|
+| **0, safe** | 128 | 48 | 68 | about 14,800 bit/s (1.8 KB/s) | the step proven on hardware; the default |
+| **1, fast** | 96 | 32 | 40 | about 21,800 bit/s (2.7 KB/s) | a target: needs `jacktest` and the echo test on real hardware first |
+
+(Rates from the average half, B + 1.5D, and E once a byte; about 7 % lower on
+PAL.) The exact numbers are set during bring-up and written in this table;
+XS-1 and the ROM both take them from the profile number.
+
+### Up: console → XS-1
+
+The console writes OUT0 with cycle-counted delays, as `tsave` does. Its own
+work between edges is only fetching the next 2 bits, and the Pico can tell
+edges apart to a fraction of a CPU cycle, so what limits this direction is
+the keyboard's SAVE circuit. That **hasn't been measured**.
+
+Until `jacktest out` measures it, the console sends with profile 0's
+numbers. Each up packet carries a short training (4 halves of k = 0, 4 of
+k = 3), so XS-1 reads it at whatever B and D the console chose, and a faster
+up profile needs no change on XS-1's side.
+
+### Preamble, sync, and the longest gap
+
+| Part | Halves | Length of each |
+|---|---|---|
+| preamble | down: at least 32; up: at least 16 | P = 200 CPU cycles (a 4.5 kHz tone) |
+| sync | 1 | 3P = 600 |
+| guard | 1 | P |
+
+The console finds a down packet by timing preamble halves and taking the
+first half over 2P as the sync. The longest half anywhere in XSP is 600 CPU
+cycles (about 0.34 ms), well inside what the input's 800 Hz high-pass keeps.
+
+XS-1 also plays the preamble **while it is busy** reading the card, so the
+console hears "still working", not silence.
+
+## 4. XSP: packets
+
+```text
+preamble        down: 32+ halves of P, more while XS-1 is busy
+                up:   16+ halves of P
+sync, guard
+training        up only: 4 halves of B, 4 of B + 3D
+header          6 bytes
+gap             4 halves of P (the console checks the header here)
+payload         0-520 bytes
+check           CRC-16, 2 bytes
+tail            2 halves of P
+```
+
+### Header
+
+| Byte | Contents |
+|---|---|
+| 0 | `$58` ("X") |
+| 1 | type: `$51` request (up), `$52` reply (down) |
+| 2 | sequence number: the console adds 1 per new request; XS-1 echoes it |
+| 3, 4 | payload length, low then high (0–520) |
+| 5 | header check: bytes 0–4 added, plus `$A5` |
+
+### Check
+
+CRC-16/CCITT (polynomial `$1021`, starting at `$FFFF`) over the header and
+payload, high byte first. The console works it out after the packet from a
+512-byte table: about 10 ms for a full block, none of it spent while timing
+edges.
+
+### Payloads
+
+| Type | Payload |
+|---|---|
+| request | command (1), arguments (section 6) |
+| reply | status (1), then the command's data |
+
+XS-1 keeps its last reply. A request with the same sequence number as the
+last one gets that reply again, so a `WRITE` that is resent is never done
+twice.
 
 ### Status codes
 
@@ -259,8 +241,62 @@ sequence number) gets the same reply again and a `WRITE` is never done twice.
 | `$09` | READONLY | card locked, or file read-only |
 | `$0A` | BADNAME | name doesn't fit 8.3 |
 
-A request with a bad sum gets no reply at all: the console's 300 ms limit
-covers it, and it sends again.
+A request with a bad check gets no reply: the console's time limit covers
+it, and it sends again.
+
+## 5. A session
+
+```mermaid
+sequenceDiagram
+    participant C as Console (6502)
+    participant X as XS-1 (Pico)
+    Note over C: NMI off, $4016 = $05 (input on), wait 2 ms
+    C->>X: SAVE: preamble, sync, training, header, request, CRC
+    Note over C: straight to listening, 300 ms limit
+    X-->>C: LOAD: preamble while it works (busy)
+    X-->>C: sync, header, gap, reply, CRC
+    alt more blocks
+        C->>X: next request
+    else done
+        Note over C: $4016 = OUT0_MARK, NMI on
+    end
+```
+
+1. **Start.** The console turns the NMI off and writes `$05` to `$4016`:
+   recorder input on, OUT0 high. It waits 2 ms for the input to settle.
+   From here to the end of the session every `$4016` write keeps bit 2 set,
+   including the B-button checks (`$05` / `$04`).
+2. **Request.** The console sends one request packet on OUT0.
+3. **Listen.** At once it starts timing halves on `$4016` bit 1. No
+   preamble within 300 ms means XS-1 isn't there or the request was lost:
+   send it again, up to 3 times.
+4. **Busy.** XS-1 starts its preamble 0.2 ms after the request's tail and
+   keeps it going while it reads the card, up to 250 ms; past that it
+   replies `IOERR`.
+5. **Reply.** A bad header, a lost edge or a bad CRC means the console sends
+   the same request again with the same sequence number.
+6. **Next or end.** For a multi-block copy the console goes straight on to
+   the next request, the NMI still off. At the end it writes `OUT0_MARK` to
+   `$4016` and turns the NMI back on.
+
+**The NMI stays off for the whole session.** Ninten-dos 32's NMI reads the
+pad with `$01` / `$00`, which would switch the input off between blocks,
+and its nesp32 exchange toggles OUT0, which goes straight out of the SAVE
+jack.
+
+**XS-1 sends only when asked.** It never plays anything into LOAD on its own
+(except a `jacktest` sweep from its button), so `tload` with a real recorder
+behind S1 is unaffected.
+
+### What a transfer costs
+
+Worked out from the profiles above, not measured, with the request,
+preambles and CRC included:
+
+| | profile 0 | profile 1 |
+|---|---|---|
+| a 512-byte block (one program slot) from the card | about 0.33 s | about 0.25 s |
+| the whole 4.5 KB `C:\` disk | about 3 s | about 2.2 s |
 
 ## 6. Commands
 
@@ -270,7 +306,7 @@ XS-1 keeps up to 4 open.
 
 | Code | Command | Arguments | Reply data |
 |---|---|---|---|
-| `$01` | HELLO | protocol version (1), signals the ROM can read (bit 0 Turbo, bit 1 Half) | version, firmware version (2), flags (bit 0 card in, bit 1 locked), free KB (3), signal it will use from now on |
+| `$01` | HELLO | XSP version (1), down profiles the ROM can read (bit mask) | XSP version, firmware version (2), flags (bit 0 card in, bit 1 locked), free KB (3), down profile from now on |
 | `$02` | DIR | first entry (2) | up to 32 entries: name (11), size (3), attributes (1); none past the end |
 | `$03` | STAT | name (11) | size (3), attributes (1), date (2, FAT format) |
 | `$04` | OPEN | mode (0 read, 1 read/write), name (11) | handle (1), size (3) |
@@ -281,13 +317,15 @@ XS-1 keeps up to 4 open.
 | `$09` | DELETE | name (11) | none |
 | `$0A` | RENAME | old name (11), new name (11) | none |
 | `$0B` | SETDATE | date (2), time (2), FAT format | none; the console sends its clock after `HELLO` so files get the right date |
+| `$0C` | SWEEP | which (0 down, 1 up) | down: a reply, then XS-1 plays the `jacktest` sweep; up: XS-1 measures the sweep that follows and replies with its results |
 
-`HELLO` is always sent and answered in Turbo. Its reply says which signal XS-1
-will answer in from then on; if Half turns out to lose packets on a given
-console, a setting on the card (`/ND32/XS1.CFG`) holds XS-1 at Turbo.
+`HELLO` is always sent and answered in profile 0. Its reply sets the down
+profile for the rest of the session. A setting on the card
+(`/ND32/XS1.CFG`) can hold XS-1 at profile 0 on a console where profile 1
+loses packets.
 
-Formatting and card folders are left out on purpose: the card is set up on a
-PC.
+Formatting and card folders are left out on purpose: the card is set up on
+a PC.
 
 ## 7. The card
 
@@ -296,95 +334,86 @@ PC.
   Anything else on the card is left alone.
 * Long names and names that don't fit 8.3 aren't listed.
 * Programs go on from a PC: copy `GAME.NXE` into `/ND32/`.
-* Writes go to the card at once and a file is closed on `CLOSE`, after 2
-  seconds without a request, and when the card is pulled. Wait for the LED to
-  go out before switching off after a write.
+* Writes go to the card at once, and a file is closed on `CLOSE`, after 2
+  seconds without a request, and when the card is pulled. Wait for the LED
+  to go out before switching off after a write.
 
 ## 8. Ninten-dos 32 side
 
 A sketch for the ROM work that comes later, not part of this branch:
 
-* **Bring over NESOS v1.10's recorder-input fix first:** `tape_cancel` strobes
-  with `$05` / `$04` and checks B only every 16th time. It matters for
-  `tload` on its own, and XS-1's driver is built on the same rule.
-* **Bring over `vidin`'s reader** from NESOS (`vid_sync`, the training,
-  `vid_table` / VTAB, the byte readers for Turbo and Half), without the
-  picture code. Ninten-dos 32 is NESOS v1.7 and keeps v1.7's code at v1.7's
-  addresses, so this goes in as new code after it, like the other additions.
+* **Bring over NESOS v1.10's recorder-input fix first:** `tape_cancel`
+  strobes with `$05` / `$04` and checks B only every 16th time. It matters
+  for `tload` on its own, and XS-1's driver follows the same rule.
 * **`jacktest`**, NESOS's `linktest` brought over and renamed, since it now
-  tests the recorder jacks in both directions (section 10). It is the first
-  piece to bring over: bring-up needs it before the driver exists.
-* **A sender** for OUT0, built like `tape_write`: cycle-counted halves from a
-  table of symbol lengths.
+  tests the recorder jacks in both directions (section 10). It comes first:
+  bring-up needs it before the driver exists.
+* **The XSP driver (`xs.s`), new code:** the down reader (a half-timing
+  loop, and count-to-symbol tables built from the profile's B, D and E),
+  the up sender (cycle-counted halves, built like `tape_write`), and the
+  CRC-16 table. Ninten-dos 32 keeps v1.7's code at v1.7's addresses, so this
+  goes after it, like the other additions. Plan on 1.5–2 KB with the table.
 * **A new drive, `D:\`.** `dir D:\` lists the card; `cp` copies between
-  `C:\` and `D:\`; `run D:\NAME` loads an NXE program straight into a program
-  slot (one 512-byte block). **`xs`** prints what `HELLO` says.
-* `HELLO` once at boot is not a good idea here: it would turn the NMI off
-  for up to a second on every boot, with or without XS-1. Instead `D:\` says
-  hello the first time it's used.
+  `C:\` and `D:\`; `run D:\NAME` loads an NXE program straight into a
+  program slot (one 512-byte block). **`xs`** prints what `HELLO` says.
+* No `HELLO` at boot: it would turn the NMI off on every boot, with or
+  without XS-1. `D:\` says hello the first time it's used.
 * The README and `RELEASE_NOTES.md` get a section once it's in a beta build.
 
 ## 9. Firmware outline
 
 Pico C SDK (or Arduino-Pico), FatFs for the card.
 
-* **PIO, receive:** times every edge on GP2 against a 1 MHz count and pushes
-  the half-cycle lengths into a FIFO.
-* **PIO, send:** takes half-cycle lengths (in CPU-cycle units, converted to
-  the PIO's clock) and toggles GP3. DMA keeps it fed for a whole packet.
-* **Core 0:** finds leaders and syncs in the received halves, reads the
-  training and the packet, checks the header and the sum, runs the command,
-  then builds the reply as a list of half-cycle lengths. It drives the leader
-  while the card is busy.
-* **Core 1:** card work, so a slow write never stops the leader.
-* **CPU clock:** XS-1 times its symbols for a PAL console's slower clock, as
-  `vidstream.py` does, so one setting works on every console. From a request's
-  training it can tell NTSC from PAL and tighten them later.
+* **PIO, receive:** times every edge on GP2 and pushes half-cycle lengths
+  into a FIFO.
+* **PIO, send:** takes half-cycle lengths and toggles GP3; DMA feeds it a
+  whole packet.
+* **Clock:** the console sends every preamble half as exactly P CPU cycles,
+  so their average gives the console's clock. Down halves are made in that
+  unit.
+* **Core 0:** finds preambles and syncs, reads the training, header,
+  payload and CRC, runs the command, builds the reply as a list of
+  half-cycle lengths, and plays the preamble while the card is busy.
+* **Core 1:** card work, so a slow write never stops the preamble.
 
 ## 10. Bring-up and tests
 
 The link is tested with **`jacktest`**: NESOS's `linktest` (src/linktest.s,
-v1.9 and later) brought over to Ninten-dos 32 and renamed, since it now tests
-both jacks, not only the video link. It works as `linktest` does (each tone:
-the frequency measured, skew, jitter, ok / poor / bad; B stops it), and gains
-a second direction:
+v1.9 and later) brought over to Ninten-dos 32 and renamed, since it now
+tests both jacks. It works as `linktest` does (each tone: the frequency
+measured, skew, jitter, ok / poor / bad; B stops it), and gains a second
+direction:
 
 | Command | What plays the tones | What measures them |
 |---|---|---|
-| `jacktest` | XS-1 (or a phone, as before) into LOAD | the console, as `linktest` did |
-| `jacktest out` | the console, on OUT0 out of SAVE | XS-1, which plays its results back as a reply packet, or sends them on USB serial before the reply path works |
-
-XS-1 starts a sweep when its button is pressed, or when `jacktest` asks for
-one.
+| `jacktest` | XS-1 (`SWEEP` 0, or its button), or a phone as before, into LOAD | the console, as `linktest` did |
+| `jacktest out` | the console, on OUT0 out of SAVE | XS-1 (`SWEEP` 1), which replies with its results, or sends them on USB serial before the reply path works |
 
 1. **Loopback on the bench.** GP3 through the output stage into the input
    stage: the Pico reads back its own packets.
 2. **`jacktest` with XS-1 as the source.** The same sweep as the app's link
-   test, but with exact edges, past 16 kHz. Comparing its jitter column with
-   the phone's shows how much XS-1's clean edges buy, and so whether Half's
-   step of about 34 CPU cycles has room on real hardware.
-3. **`jacktest out`.** The console → XS-1 speed limit, through the SAVE
-   circuit.
-4. **Echo firmware.** XS-1 answers each request with its own bytes, in Turbo
-   and then in Half. A test program sends thousands of patterned packets and
-   counts losses each way: this is the packet-level check that Half holds.
+   test, but with exact edges, past 16 kHz. Its jitter column against the
+   phone's shows how much room the console's reader has for profile 1.
+3. **`jacktest out`.** The console → XS-1 limit, through the SAVE circuit.
+   Sets the up timing.
+4. **Echo.** XS-1 answers each request with its own payload. A test program
+   sends thousands of patterned packets in each profile and counts losses
+   each way. This sets the final B, D and E of both profiles.
 5. **Card.** `HELLO`, `DIR`, then read a file put on the card from a PC and
    compare its CRC32.
-6. **Write.** Write files of 1, 512, 513 and 4,608 bytes, check them on a PC.
+6. **Write.** Write files of 1, 512, 513 and 4,608 bytes, check them on a
+   PC.
 7. **Stress.** Pull the card mid-write, reset the console mid-session, leave
    the nesp32 on port 2 the whole time: nothing should hang, and the nesp32
    should ignore what goes out on OUT0.
 
-The emulator tests (`make test`) can get a model of XS-1 that plays packets
-into the recorder input, the way `tests/vidin_test.py` does in NESOS.
+The emulator tests (`make test`) get a model of XS-1 that answers XSP at
+`$4016`, so the driver can be tested before the board exists.
 
 ## 11. Open questions
 
-* **Console → XS-1 speed**, until `jacktest out` measures it.
-* **Half on real hardware**, bring-up steps 2 and 4.
+* **Up speed**, until `jacktest out` measures it.
+* **Profile 1's numbers**, until bring-up steps 2 and 4.
 * **The name `jacktest`.** Easy to change before it's in a build.
-* **Plain `tload` from XS-1.** With the button (or a small screen) XS-1 could
-  also play a chosen file in the tape format, for software that only knows
-  tape. Left for later.
 * **Drive letter.** `D:\` is a placeholder.
 * **Board.** Perfboard first, as the tape interface was.

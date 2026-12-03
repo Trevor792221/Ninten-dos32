@@ -100,10 +100,10 @@
   <!-- ===== notes ===== -->
   <g font-size="11" fill="#333">
     <text x="30" y="570" font-weight="bold">Notes</text>
-    <text x="30" y="588">• Console → XS-1 goes out as a tone on SAVE, the line tsave writes. XS-1 → console comes in on LOAD, read the way vidin reads video.</text>
+    <text x="30" y="588">• Both ways speak XSP, XS-1's own protocol: requests go out on SAVE (the line tsave writes), replies come back in on LOAD.</text>
     <text x="30" y="604">• $4016 bit 2 stays 1 for the whole session: on a real keyboard LOAD reads wrong for about 1 ms after it is switched back on.</text>
     <text x="30" y="620">• LOAD is high-passed (about 800 Hz) before it becomes a level, so only edges count: XS-1 sends whole square-wave cycles, never a DC level.</text>
-    <text x="30" y="636">• OUT0 is also the nesp32's line and the pad latch: XS-1 ignores anything on SAVE without a leader, a sync and a good header.</text>
+    <text x="30" y="636">• OUT0 is also the nesp32's line and the pad latch: XS-1 ignores anything on SAVE without a preamble, a sync and a good header.</text>
     <text x="30" y="652">• Power from USB (a phone charger is fine). 0.1 µF at U2 and J3.</text>
     <text x="30" y="668">• Pin choices are suggestions; any free GPIO works for the input, output, button and LED.</text>
   </g>
