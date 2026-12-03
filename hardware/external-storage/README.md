@@ -389,6 +389,11 @@ direction:
 | `jacktest` | XS-1 (`SWEEP` 0, or its button), or a phone as before, into LOAD | the console, as `linktest` did |
 | `jacktest out` | the console, on OUT0 out of SAVE | XS-1 (`SWEEP` 1), which replies with its results, or sends them on USB serial before the reply path works |
 
+The speed-test firmware in [`firmware/speedtest/`](firmware/speedtest/)
+runs these steps without an SD card. It also answers five test-only commands
+(`$40`–`$44`: ECHO, PATTERN, STATS, SETPROFILE, CLEARSTATS), listed in its
+README.
+
 1. **Loopback on the bench.** GP3 through the output stage into the input
    stage: the Pico reads back its own packets.
 2. **`jacktest` with XS-1 as the source.** The same sweep as the app's link

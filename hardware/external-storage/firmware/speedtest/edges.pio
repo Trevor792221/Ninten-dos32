@@ -1,0 +1,66 @@
+; XS-1 edge timing.  Two state machines:
+;
+;   edge_rx  times every half cycle on the SAVE input (GP2)
+;   edge_tx  makes half cycles of given lengths on the LOAD output (GP3)
+;
+; Both run at the system clock (125 MHz on a Pico: 8 ns a cycle).
+
+.program edge_rx
+; Counts down from $FFFFFFFF, 2 PIO cycles a count, while the pin stays.
+; A high half is pushed as x (bit 31 set), a low half as ~x (a small number,
+; the count itself), so the CPU knows which level each half was.  Each half
+; also costs 4 cycles that aren't counted (the CPU adds them back).
+.wrap_target
+    mov x, ~null
+high:
+    jmp pin, high_more
+    jmp high_done
+high_more:
+    jmp x-- high
+high_done:
+    mov isr, x
+    push noblock
+    mov x, ~null
+low:
+    jmp pin, low_done
+    jmp x-- low
+low_done:
+    mov isr, ~x
+    push noblock
+.wrap
+
+.program edge_tx
+; Each word from the TX FIFO is one half cycle: the pin toggles, then waits.
+; From one edge to the next is (word + 5) PIO cycles.  If the FIFO runs dry
+; the pin just stays where it is.
+.wrap_target
+    pull block
+    mov x, osr
+    mov y, ~y
+    mov pins, y
+wait_x:
+    jmp x-- wait_x
+.wrap
+
+% c-sdk {
+static inline void edge_rx_init(PIO pio, uint sm, uint offset, uint pin) {
+    pio_sm_config c = edge_rx_program_get_default_config(offset);
+    sm_config_set_jmp_pin(&c, pin);
+    sm_config_set_in_pins(&c, pin);
+    sm_config_set_fifo_join(&c, PIO_FIFO_JOIN_RX);
+    pio_gpio_init(pio, pin);
+    pio_sm_set_consecutive_pindirs(pio, sm, pin, 1, false);
+    pio_sm_init(pio, sm, offset, &c);
+    pio_sm_set_enabled(pio, sm, true);
+}
+
+static inline void edge_tx_init(PIO pio, uint sm, uint offset, uint pin) {
+    pio_sm_config c = edge_tx_program_get_default_config(offset);
+    sm_config_set_out_pins(&c, pin, 1);
+    sm_config_set_fifo_join(&c, PIO_FIFO_JOIN_TX);
+    pio_gpio_init(pio, pin);
+    pio_sm_set_consecutive_pindirs(pio, sm, pin, 1, true);
+    pio_sm_init(pio, sm, offset, &c);
+    pio_sm_set_enabled(pio, sm, true);
+}
+%}
