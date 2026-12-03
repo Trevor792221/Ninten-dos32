@@ -1,0 +1,372 @@
+#!/usr/bin/env python3
+"""The nesp32 link and the clock it sets, on py65 with a model of the line.
+
+The model is written from nesp32's docs/PROTOCOL.md, not from the ROM: the
+console sends 8N1 on OUT0 ($4016 bit 0) at 21 CPU cycles a bit; a nesp32
+answers a good request (marker $4E, CRC-16/CCITT-FALSE) after a delay, 8N2,
+on D0 of $4017, which the port inverts.  The test is the nesp32: it answers
+SYS HELLO and SYS TIME, or stays silent.
+
+It checks the hello and the time exchanges, the retry and give-up rules,
+that an exchange fits in the frame it is made in, that OUT0 rests high,
+and the local time worked out for time zones and summer time rules against
+Python's zoneinfo over many instants, the changeover hours included.
+"""
+import datetime
+import os
+import random
+import re
+import sys
+import unittest
+from zoneinfo import ZoneInfo
+from py65.devices.mpu6502 import MPU
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+ROM = os.path.join(ROOT, 'build', 'nesos.nes')
+LBL = os.path.join(ROOT, 'build', 'nesos.lbl')
+
+PERIOD = 21
+FPS = 0x20
+FRAME_LO = 0x15
+TICK = 0x22
+CLK_SEC, CLK_MIN, CLK_HOUR = 0x23, 0x24, 0x25
+SET_TZ, SET_DST = 0x640A, 0x640B
+NTSC_FRAME = 29780
+ACCESS = 3              # sta/lda/bit abs touch the bus on their 4th cycle
+
+
+def labels():
+    out = {}
+    for line in open(LBL):
+        m = re.match(r'al ([0-9A-F]+) \.(\w+)', line)
+        if m:
+            out[m.group(2)] = int(m.group(1), 16)
+    return out
+
+
+def crc16(data):
+    crc = 0xFFFF
+    for b in data:
+        crc ^= b << 8
+        for _ in range(8):
+            crc = ((crc << 1) ^ 0x1021) if crc & 0x8000 else crc << 1
+            crc &= 0xFFFF
+    return crc
+
+
+class Nesp32:
+    """The far end of the line."""
+
+    def __init__(self, present=True, known=True, seconds=0, latency=900):
+        self.present, self.known, self.seconds = present, known, seconds
+        self.latency = latency          # cycles from a request's end to the reply
+        self.edges = [(0, 1)]           # OUT0: (cycle, level)
+        self.decoded_to = 0
+        self.rx = []                    # bytes heard
+        self.reply = None               # (start cycle, bytes)
+        self.requests = []              # (service, op, payload)
+        self.low_since = None
+        self.longest_low = 0
+
+    # ---- console -> nesp32 ----
+    def write(self, value, cyc):
+        level = value & 1
+        if level != self.edges[-1][1]:
+            self.edges.append((cyc, level))
+            if level == 0:
+                self.low_since = cyc
+            elif self.low_since is not None:
+                self.longest_low = max(self.longest_low, cyc - self.low_since)
+
+    def level_at(self, cyc):
+        lv = 1
+        for c, l in self.edges:
+            if c > cyc:
+                break
+            lv = l
+        return lv
+
+    def decode(self, now):
+        """UART bytes whose stop bit is over by `now`."""
+        t = self.decoded_to
+        while True:
+            start = None
+            for c, l in self.edges:
+                if c >= t and l == 0:
+                    start = c
+                    break
+            if start is None or start + 10 * PERIOD > now:
+                return
+            value = 0
+            for k in range(8):
+                value |= self.level_at(start + int((1.5 + k) * PERIOD)) << k
+            stop = self.level_at(start + int(9.5 * PERIOD))
+            self.decoded_to = start + int(9.5 * PERIOD)
+            t = self.decoded_to
+            if stop == 1:
+                self.byte(value, start + int(9.5 * PERIOD))
+            else:
+                self.rx = []            # a break or noise: start over
+
+    def byte(self, value, cyc):
+        self.rx.append(value)
+        while self.rx and self.rx[0] != 0x4E:
+            self.rx.pop(0)
+        if len(self.rx) >= 5 and len(self.rx) == 7 + self.rx[4]:
+            frame, self.rx = self.rx, []
+            body = frame[1:-2]
+            if crc16(bytes(body)) != (frame[-2] << 8 | frame[-1]):
+                return
+            svc, op, seq, n = frame[1], frame[2], frame[3], frame[4]
+            payload = frame[5:5 + n]
+            self.requests.append((svc, op, bytes(payload)))
+            if self.present:
+                self.answer(svc, op, seq, payload, cyc)
+
+    def answer(self, svc, op, seq, payload, cyc):
+        status = 0
+        if svc == 0 and op == 0:
+            data = [1, 0, 4, 0, 2, 120, 0]         # protocol, 0.4.0, StickS3
+        elif svc == 0 and op == 4:
+            s = self.seconds
+            data = [1 if self.known else 0, s & 255, s >> 8 & 255, s >> 16 & 255, s >> 24 & 255]
+        else:
+            status, data = 0x81, []
+        body = [svc, status, seq, len(data)] + data
+        c = crc16(bytes(body))
+        frame = [0xA5] + body + [c >> 8, c & 255]
+        self.reply = (cyc + self.latency, frame)
+
+    # ---- nesp32 -> console ----
+    def read(self, cyc):
+        self.decode(cyc)
+        level = 1
+        if self.reply:
+            start, frame = self.reply
+            i, r = divmod(cyc - start, 11 * PERIOD)
+            if cyc >= start and i < len(frame):
+                bit = r // PERIOD
+                if bit == 0:
+                    level = 0
+                elif bit <= 8:
+                    level = frame[i] >> (bit - 1) & 1
+        return 0x40 | (0 if level else 1)       # D0 inverted, open bus above
+
+
+class Bus:
+    def __init__(self, prg, line):
+        self.mem = bytearray(0x10000)
+        self.mem[0x8000:] = prg[-0x8000:]      # banks 6-7
+        self.line = line
+        self.mpu = None
+
+    def __getitem__(self, a):
+        if isinstance(a, slice):
+            return [self[i] for i in range(*a.indices(0x10000))]
+        if a == 0x4017:
+            return self.line.read(self.mpu.processorCycles + ACCESS)
+        return self.mem[a]
+
+    def __setitem__(self, a, v):
+        if isinstance(a, slice):
+            for i, x in zip(range(*a.indices(0x10000)), v):
+                self[i] = x
+            return
+        if a == 0x4016:
+            self.line.write(v, self.mpu.processorCycles + ACCESS)
+        if a < 0x8000:
+            self.mem[a] = v
+
+
+class Console:
+    def __init__(self, line, tz=0, dst=0):
+        self.lab = labels()
+        prg = open(ROM, 'rb').read()[16:]
+        self.bus = Bus(prg, line)
+        self.mpu = MPU(memory=self.bus)
+        self.bus.mpu = self.mpu
+        self.line = line
+        self.m = self.bus.mem
+        self.m[FPS] = 60
+        self.m[SET_TZ] = tz & 0xFF
+        self.m[SET_DST] = dst
+        self.bus[0x4016] = 1            # as reset leaves it
+        self.call('net_init')
+
+    def call(self, name, limit=200000):
+        sentinel = 0x0300
+        self.m[0x01FF], self.m[0x01FE] = (sentinel - 1) >> 8, (sentinel - 1) & 0xFF
+        self.mpu.sp = 0xFD
+        self.mpu.pc = self.lab[name]
+        c0 = self.mpu.processorCycles
+        for _ in range(limit):
+            if self.mpu.pc == sentinel:
+                return self.mpu.processorCycles - c0
+            self.mpu.step()
+        raise RuntimeError(name + ' did not return')
+
+    def frame(self):
+        """The link's part of one NMI; returns its cycles.  The rest of the
+        frame passes on the line's clock."""
+        cost = self.call('net_poll')
+        self.mpu.processorCycles += NTSC_FRAME - cost
+        self.m[FRAME_LO] = (self.m[FRAME_LO] + 1) & 0xFF
+        return cost
+
+    def state(self):
+        return net(self, 'net_state')
+
+
+def net(c, name, n=1):
+    base = {'net_state': 0, 'net_wait': 1, 'net_miss': 3, 'net_known': 4, 'net_conv': 5,
+            'net_utc': 6, 'date_year': 10, 'date_mon': 12, 'date_day': 13,
+            'date_wday': 14, 'date_dst': 15}[name] + 0x6580
+    v = 0
+    for i in range(n):
+        v |= c.m[base + i] << (8 * i)
+    return v
+
+
+NOW = 1796256000 + 12 * 3600 + 34 * 60 + 56     # 2026-12-03 12:34:56 UTC
+
+
+class Link(unittest.TestCase):
+    def test_hello_then_time_then_clock(self):
+        line = Nesp32(seconds=NOW)
+        c = Console(line, tz=-24, dst=2)        # UTC-6:00, US rule: Chicago
+        worst = 0
+        for _ in range(40):
+            worst = max(worst, c.frame())
+        self.assertEqual(line.requests[0][:2], (0, 0))
+        self.assertEqual(line.requests[0][2], bytes([1]) + b'ND32' + bytes([1, 0x1F]))
+        self.assertEqual(line.requests[1], (0, 4, b''))
+        self.assertEqual(net(c, 'net_known'), 1)
+        self.assertEqual((c.m[CLK_HOUR], c.m[CLK_MIN], c.m[CLK_SEC]), (6, 34, 56))
+        self.assertEqual((net(c, 'date_year', 2), net(c, 'date_mon'), net(c, 'date_day'),
+                          net(c, 'date_wday')), (2026, 12, 3, 4))
+        print('\nlongest frame of the link: %d cycles' % worst)
+        self.assertLess(worst, 20000)
+        self.assertEqual(c.line.level_at(c.mpu.processorCycles), 1, 'OUT0 rests at mark')
+
+    def test_resync_every_minute(self):
+        line = Nesp32(seconds=NOW)
+        c = Console(line)
+        when = []
+        for f in range(7400):
+            n = len(line.requests)
+            c.frame()
+            if len(line.requests) > n:
+                when.append((f, line.requests[-1][:2]))
+        times = [f for f, r in when if r == (0, 4)]
+        self.assertEqual(len(times), 3, when)
+        for a, b in zip(times, times[1:]):
+            self.assertTrue(3595 <= b - a <= 3605, b - a)
+
+    def test_no_nesp32(self):
+        line = Nesp32(present=False)
+        c = Console(line)
+        worst = 0
+        for _ in range(1000):
+            worst = max(worst, c.frame())
+        hellos = [r for r in line.requests if r[:2] == (0, 0)]
+        self.assertTrue(6 <= len(hellos) <= 12, len(hellos))   # 3 tries, then 5 s
+        self.assertEqual(c.state(), 0)
+        self.assertEqual(net(c, 'net_known'), 0)
+        print('\nno nesp32: worst frame %d cycles' % worst)
+        self.assertLess(worst, 22000)
+
+    def test_time_not_known_yet(self):
+        line = Nesp32(known=False)
+        c = Console(line)
+        for _ in range(100):
+            c.frame()
+        self.assertEqual(c.state(), 3)
+        self.assertEqual(net(c, 'net_known'), 0)
+        line.known, line.seconds = True, NOW
+        for _ in range(200):
+            c.frame()
+        self.assertEqual(net(c, 'net_known'), 1)
+        self.assertEqual(c.m[CLK_HOUR], 12)
+
+    def test_unplugged_then_back(self):
+        line = Nesp32(seconds=NOW)
+        c = Console(line)
+        for _ in range(40):
+            c.frame()
+        line.present = False
+        for _ in range(3700):
+            c.frame()
+        self.assertEqual(c.state(), 0)
+        self.assertEqual(net(c, 'net_known'), 1, 'the clock keeps its time')
+        line.present, line.seconds = True, NOW + 100
+        for _ in range(400):
+            c.frame()
+        self.assertEqual(c.state(), 2)
+        self.assertEqual(c.m[CLK_MIN], 36)
+
+    def test_slow_reply(self):
+        line = Nesp32(seconds=NOW, latency=12000)     # 6.7 ms: within the wait
+        c = Console(line)
+        for _ in range(40):
+            c.frame()
+        self.assertEqual(net(c, 'net_known'), 1)
+        line2 = Nesp32(seconds=NOW, latency=20000)    # past it: never heard
+        c2 = Console(line2)
+        for _ in range(40):
+            c2.frame()
+        self.assertEqual(net(c2, 'net_known'), 0)
+
+
+class LocalTime(unittest.TestCase):
+    ZONES = [('UTC', 0, 0), ('America/Chicago', -24, 2), ('America/New_York', -20, 2),
+             ('America/Los_Angeles', -32, 2), ('America/Phoenix', -28, 0),
+             ('Europe/Berlin', 4, 3), ('Europe/London', 0, 3), ('Europe/Helsinki', 8, 3),
+             ('Asia/Kolkata', 22, 0), ('Asia/Kathmandu', 23, 0), ('Asia/Tokyo', 36, 0),
+             ('Pacific/Kiritimati', 56, 0), ('Etc/GMT+12', -48, 0)]
+
+    def convert(self, c, t):
+        for i in range(4):
+            c.m[0x6586 + i] = t >> (8 * i) & 255
+        c.call('net_local')
+        return (net(c, 'date_year', 2), net(c, 'date_mon'), net(c, 'date_day'),
+                c.m[CLK_HOUR], c.m[CLK_MIN], c.m[CLK_SEC], net(c, 'date_wday'))
+
+    def expect(self, zone, t):
+        d = datetime.datetime.fromtimestamp(t, ZoneInfo(zone))
+        return (d.year, d.month, d.day, d.hour, d.minute, d.second, (d.weekday() + 1) % 7)
+
+    def instants(self, zone):
+        rnd = random.Random(zone)
+        # today's rules: from 2011 (zoneinfo knows the older ones too)
+        ts = [1709208000, 4102444799]                          # 2024-02-29, 2099
+        if zone == 'UTC':
+            ts += [0, 951782400, 1234567890]                   # 1970, 2000-02-29
+        ts += [rnd.randrange(1293840000, 4102444800) for _ in range(150)]
+        z = ZoneInfo(zone)                                     # around every changeover
+        for year in (2024, 2026, 2027, 2031):
+            t = int(datetime.datetime(year, 1, 1, tzinfo=datetime.timezone.utc).timestamp())
+            prev = z.utcoffset(datetime.datetime.fromtimestamp(t, z))
+            for h in range(0, 366 * 24, 1):
+                u = t + h * 3600
+                off = datetime.datetime.fromtimestamp(u, z).utcoffset()
+                if off != prev:
+                    ts += [u - 3600 - 1, u - 1, u, u + 1, u + 3599]
+                    prev = off
+        return ts
+
+    def test_zones(self):
+        cycles = 0
+        for zone, tz, dst in self.ZONES:
+            c = Console(Nesp32(), tz=tz, dst=dst)
+            for t in self.instants(zone):
+                got = self.convert(c, t)
+                self.assertEqual(got, self.expect(zone, t), (zone, t))
+            c0 = c.mpu.processorCycles
+            self.convert(c, NOW)
+            cycles = max(cycles, c.mpu.processorCycles - c0)
+        print('\nlocal time: %d cycles at the most' % cycles)
+        self.assertLess(cycles, 20000)
+
+
+if __name__ == '__main__':
+    unittest.main(verbosity=2)

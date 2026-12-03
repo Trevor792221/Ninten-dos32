@@ -63,8 +63,28 @@ class Bus:
             self.mem[a] = v
 
 
-class Keyboard:
+class Out0:
+    """OUT0 as the nesp32 on port 2 sees it: it must rest high."""
+
     def __init__(self):
+        self.out0 = 1
+        self.falls = 0
+        self.low_at = None
+        self.longest_low = 0
+
+    def out0_write(self, v, cyc):
+        bit = v & 1
+        if bit == 0 and self.out0 == 1:
+            self.falls += 1
+            self.low_at = cyc
+        if bit == 1 and self.out0 == 0:
+            self.longest_low = max(self.longest_low, cyc - self.low_at)
+        self.out0 = bit
+
+
+class Keyboard(Out0):
+    def __init__(self):
+        Out0.__init__(self)
         self.row = self.col = 0
         self.enabled = False
         self.held = set()
@@ -72,6 +92,7 @@ class Keyboard:
         self.min_settle = 10 ** 9
 
     def write(self, v, cyc):
+        self.out0_write(v, cyc)
         prev = self.col
         self.col = (v >> 1) & 1
         if prev and not self.col:
@@ -95,14 +116,15 @@ class Keyboard:
         return v
 
 
-class Constant:
+class Constant(Out0):
     """Something else on the port: nothing ($00) or a Zapper ($08)."""
 
     def __init__(self, value):
+        Out0.__init__(self)
         self.value = value
 
     def write(self, v, cyc):
-        pass
+        self.out0_write(v, cyc)
 
     def read(self, cyc):
         return self.value
@@ -134,8 +156,10 @@ class Driver:
         raise RuntimeError('routine did not return')
 
     def frames(self, n=1):
+        """The NMI's input part, as Ninten-dos 32 makes it (read_input)"""
         for _ in range(n):
-            self.call('read_keyboard')
+            self.call('read_input')
+            self.bus.mem[0x15] = (self.bus.mem[0x15] + 1) & 0xFF   # frame_lo
 
     def queue(self):
         out = ''
@@ -157,7 +181,7 @@ class FamilyBasicKeyboard(unittest.TestCase):
     def setUp(self):
         self.kb = Keyboard()
         self.d = Driver(self.kb)
-        self.d.frames(2)
+        self.d.frames(50)               # found by the probe within 48 frames
 
     def test_present(self):
         self.assertEqual(self.d.bus.mem[KBD_PRESENT], 1)
@@ -227,6 +251,44 @@ class FamilyBasicKeyboard(unittest.TestCase):
         self.assertGreaterEqual(self.kb.min_settle, 50)
 
 
+class Line(unittest.TestCase):
+    """OUT0 is the nesp32's line: it rests high, and falls once a frame."""
+
+    def test_with_keyboard(self):
+        kb = Keyboard()
+        d = Driver(kb)
+        d.frames(50)
+        self.assertEqual(d.bus.mem[KBD_PRESENT], 1)
+        kb.falls, kb.longest_low = 0, 0
+        d.frames(10)
+        self.assertEqual(kb.falls, 10)
+        self.assertEqual(kb.out0, 1)
+        print('\nwith a keyboard OUT0 is low for %d cycles a frame' % kb.longest_low)
+        self.assertLess(kb.longest_low, 2000)
+
+    def test_without_keyboard(self):
+        dev = Constant(0)
+        d = Driver(dev)
+        d.frames(64)
+        self.assertEqual(dev.falls, 64)
+        self.assertEqual(dev.out0, 1)
+        self.assertLess(dev.longest_low, 200)
+
+    def test_keyboard_plugged_in_and_out(self):
+        kb = Keyboard()
+        dev = Constant(0)
+        d = Driver(dev)
+        d.frames(40)
+        self.assertEqual(d.bus.mem[KBD_PRESENT], 0)
+        d.bus.device = kb
+        d.frames(50)
+        self.assertEqual(d.bus.mem[KBD_PRESENT], 1)
+        d.bus.device = dev
+        d.frames(1)
+        self.assertEqual(d.bus.mem[KBD_PRESENT], 0)
+        self.assertEqual(d.queue(), '')
+
+
 class OtherDevices(unittest.TestCase):
     def test_nothing_or_zapper_ignored(self):
         for value in (0x00, 0x08, 0x10, 0x1E):
@@ -237,6 +299,7 @@ class OtherDevices(unittest.TestCase):
 
     def test_scan_cost(self):
         d = Driver(Keyboard())
+        d.frames(50)
         d.device.held = {'A'}
         c0 = d.mpu.processorCycles
         d.frames(1)

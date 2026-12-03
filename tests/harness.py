@@ -32,7 +32,7 @@ class Sim:
         for _ in range(limit):          # still on screen for a moment
             self.step()
             term = self.terminal()
-            booting = booting or term[0] == 'NINTEN-DOS 1.0 starting up'
+            booting = booting or term[0] == 'NINTEN-DOS 32 starting up.'
             lines = [l for l in term if l]
             if booting and lines[-1].startswith('>'):
                 self.settle(5)

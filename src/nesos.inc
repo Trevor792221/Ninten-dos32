@@ -23,6 +23,7 @@ OAMDMA    = $4014
 APUSTATUS = $4015
 JOY1      = $4016
 JOY2      = $4017
+OUT0_MARK = $01                 ; $4016 bit 0 at rest: the nesp32 line idles high
 
 MMC1_CTRL = $8000
 MMC1_CHR0 = $A000
@@ -78,6 +79,15 @@ SET_MAGIC_AT = FS_HDR + 8       ; settings, in reserved header bytes
 SET_FLAGS  = FS_HDR + 9
 SET_MAGIC  = $5A
 SET_12H    = $01               ; SET_FLAGS: 12-hour clock
+SET_TZ     = FS_HDR + 10        ; time zone: signed quarter hours from UTC
+SET_DST    = FS_HDR + 11        ; summer time rule (DST_*)
+TZ_MIN     = <-48               ; UTC-12:00
+TZ_MAX     = 56                 ; UTC+14:00
+DST_OFF    = 0
+DST_ON     = 1                  ; always one hour ahead
+DST_US     = 2                  ; 2nd Sunday of March to 1st Sunday of November
+DST_EU     = 3                  ; last Sunday of March to last Sunday of October
+DST_RULES  = 4
 FS_DIR     = $6410
 FS_FAT     = $6510
 FS_DATA    = $6600
@@ -93,6 +103,11 @@ FILEMAX    = $0400
 KBD_CUR    = $63C0              ; 18 nibbles (9 rows x 2 columns), 1 = held
 KBD_PREV   = $63D2
 KBQ        = $63E4              ; 8-entry ASCII queue
+
+; ---- nesp32 link (spare WRAM between the FAT and the file data) ------------
+; $6540-$65FF is not part of the filesystem.  None of it needs to survive a
+; reset; net_init clears what must start at 0.
+NESP_WRAM  = $6540
 
 ; ---- shell buffers in spare WRAM after the filesystem -----------------------
 SCRIPTBUF  = $7E00              ; running script
@@ -161,6 +176,7 @@ kbq_head  = $3A
 kbq_tail  = $3B
 kbd_present = $3C               ; 1 while a Family BASIC keyboard answers
 post_cpu_id = $3D               ; set by the boot self test: 0 2A03, 1 6502
+kbd_seen  = $3E                 ; probes in a row that found a keyboard
 
 ; $40-$7F  shell
 term_col  = $40
@@ -198,6 +214,23 @@ boot_goal_now = $68
 bios_sel  = $69                 ; BIOS screen (bios.s)
 bios_wait = $6A
 bios_btn  = $6B
+
+; $6C-$79  the nesp32 link's library (src/nesp/nesp.inc, NESP_OWN_MEMORY).
+; Used only inside the NMI.  The serial routines count cycles by these
+; being zero page.
+nesp_rx_data   = $6C
+nesp_tx_data   = $6D
+nesp_rx_end    = $6E
+nesp_tries     = $6F
+nesp_ptr       = $70            ; 16 bit
+nesp_seq       = $72
+nesp_tx_len    = $73
+nesp_count     = $74
+nesp_index     = $75
+nesp_crc_hi    = $76
+nesp_crc_lo    = $77
+nesp_status    = $78
+nesp_attention = $79
 
 ; $80-$FF  BASIC interpreter (basic.s)
 bp        = $80                 ; 16 bit, text pointer

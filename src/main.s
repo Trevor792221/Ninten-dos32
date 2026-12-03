@@ -21,3 +21,6 @@
         .include "tape.s"
         .include "data.s"
         .include "diag.s"
+        .include "ext.s"
+        .include "nesp.s"
+        .include "bios2.s"

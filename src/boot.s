@@ -19,9 +19,9 @@ BOOT_BAR     = 26
 BAR_LEFT     = 1                ; '[' column; the cells follow it
 
 boot_screen:
-        jsr settings_check
+        jsr settings_check2     ; v1.7: jsr settings_check
         jsr bios_check          ; SELECT + START held: BIOS setup first
-        PRINT {"NINTEN-DOS 1.0 starting up", KEY_NL, KEY_NL}
+        PRINT {"NINTEN-DOS 32 starting up.", KEY_NL, KEY_NL}
         ldy #KB_TOP             ; empty bar: [------------]   0%
 :       lda #' '
         jsr fill_row

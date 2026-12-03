@@ -38,7 +38,7 @@ bios_check:
         rts
 
 bios:
-        jsr term_clear
+        jmp bios2               ; Ninten-dos 32's BIOS (bios2.s)
         PRINT {"NINTEN-DOS BIOS SETUP", KEY_NL, KEY_NL}
         PRINT "cpu        "
         lda post_cpu_id

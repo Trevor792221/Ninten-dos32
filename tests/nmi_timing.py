@@ -44,7 +44,7 @@ def measure(plan_cnt, pal_now):
         mem[lab['plan_ptrhi'] + i] = 0x60 + i
     mpu.sp = 0xF0
     mpu.pc = lab['nmi']
-    target = lab['read_pad']
+    target = lab['read_input']
     start = mpu.processorCycles
     for _ in range(5000):
         op = mem[mpu.pc]

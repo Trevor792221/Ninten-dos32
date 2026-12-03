@@ -90,8 +90,9 @@ stack_top:
 ; ---------------------------------------------------------------------------
 reset:
         cld
-        ldx #$40
-        stx JOY2                ; APU frame IRQ off
+        jsr reset_line          ; APU frame IRQ off, OUT0 at mark (ext.s)
+        nop                     ; (same size as v1.7's ldx/stx)
+        nop
         ldx #$00
         stx PPUCTRL             ; NMI off
         stx PPUMASK             ; rendering off
@@ -205,7 +206,7 @@ reset:
 
         jsr sound_init
         jsr video_init
-        jsr kbd_init
+        jsr kbd_init_net        ; v1.7: jsr kbd_init
 
         ; --- tasks: boot code becomes the idle task (slot 0) ---
         ldx stack_top
@@ -302,11 +303,13 @@ nmi:
         sta PPUMASK
         ; ---- end of vblank-critical section ----
 
-        jsr read_pad
-        jsr read_keyboard
+        jsr read_input          ; v1.7: jsr read_pad / jsr read_keyboard
+        nop
+        nop
+        nop
         jsr tick_clock
         jsr wake_sleepers
-        jsr plan_rows
+        jsr plan_rows_net       ; v1.7: jsr plan_rows
         inc frame_lo
         bne :+
         inc frame_hi
@@ -531,6 +534,7 @@ read_pad:
         rol pad_cur
         bcc @bit
 
+read_pad_events:                ; Ninten-dos 32 reads the pad in ext.s
         lda pad_prev
         eor #$FF
         and pad_cur
@@ -569,8 +573,8 @@ tick_clock:
         lda tick
         cmp fps
         bcc @r
-        lda #0
-        sta tick
+        jsr tick_second         ; v1.7: lda #0 / sta tick
+        nop
         inc clk_sec
         lda clk_sec
         cmp #60

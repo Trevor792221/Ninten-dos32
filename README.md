@@ -1,22 +1,119 @@
-# NESOS
+# Ninten-dos 32
+
+Ninten-dos 32 is [NESOS](https://github.com/Trevor792221/NESOS) v1.7, a small
+preemptive multitasking operating system for the NES / Famicom, made to work
+with a [nesp32](https://github.com/Armitage64/nesp32) on controller port 2.
+The nesp32 is an ESP32 on Wi-Fi that answers the console over a serial line,
+and Ninten-dos 32 uses it to keep its clock right.
+
+**Status: beta.** Builds go on the `beta` branch, with the ROM as
+[`ninten-dos32.nes`](ninten-dos32.nes) and what changed in
+[`RELEASE_NOTES.md`](RELEASE_NOTES.md). Nothing is released as stable until
+it has been tried on a real console.
+
+## What's new over NESOS v1.7
+
+* **The clock sets itself.** With a nesp32 on controller port 2 that is on
+  Wi-Fi, the clock is set from the nesp32's network time a moment after
+  power-on and again every minute. (A NES's clock runs a few seconds an hour
+  fast on its own, so the resync also keeps it accurate.) If there is no
+  nesp32, the clock works as before: set it in the BIOS or with `time`.
+* **Time zone and summer time in the BIOS.** The time zone goes from UTC-12:00
+  to UTC+14:00 in 15-minute steps. Summer time can be `off`, `on` (always one
+  hour ahead), `US rule` (second Sunday of March to first Sunday of November)
+  or `EU rule` (last Sunday of March to last Sunday of October, at 01:00 UTC).
+  Both are kept in battery-backed RAM, and the clock follows a change at once.
+  Southern-hemisphere rules aren't built in: use `on` and `off` by season.
+* **`date`** prints the day, the date, the time, the zone and what the nesp32
+  link is doing. The date is known only once a nesp32 has set the clock.
+* **`ver`** and the BIOS show the link's state: `not found`, `asking...`,
+  `no time yet` (the nesp32 is there but isn't on a network yet, or hasn't
+  reached a time server), `update it` (its firmware doesn't speak this
+  protocol) or `time synced`.
+
+### Using it with a nesp32
+
+1. Set the nesp32 up as its own guide says: current firmware, and joined to
+   your Wi-Fi once with its Setup program. Ninten-dos 32 needs only the
+   firmware's built-in `SYS` service, so the stock firmware is enough.
+2. Plug its hat into **controller port 2**, switch the nesp32 on, and power on
+   the console. The nesp32's screen shows `ND32` once Ninten-dos 32 has said
+   hello.
+3. Hold SELECT + START at power-on for the BIOS, and set `time zone` and
+   `summer time`. For example Central time in the US is `UTC-6:00` with
+   `US rule`; Germany is `UTC+1:00` with `EU rule`.
+
+There is no second local controller with a nesp32 on port 2; Ninten-dos
+never used one. The Famicom expansion-port controller and the Family BASIC
+keyboard still work.
+
+### How it fits around NESOS
+
+* **v1.7's code is where v1.7 had it.** NESOS v1.8 moved v1.7's code by a
+  few bytes and stopped booting on a real console, though every emulator
+  booted it. So Ninten-dos 32 changes v1.7's code only with same-size patches
+  (a `jsr` in place of a `jsr`, and so on) and puts its own code after it.
+  Banks 0-5 and the reset stubs are v1.7's byte for byte.
+  `tools/check_v17.py` lists every patched byte (13 runs, each marked
+  `v1.7:` in the source), and `make test` runs it.
+* **Exchanges happen inside the NMI.** NESOS switches tasks in its NMI, so
+  the link can't be used from a task (an NMI in the middle of a byte would
+  ruin it). At most one exchange is made per frame, after the NMI's other
+  work, with a receiver that has its own timeout (4.15 ms x 2). Usually
+  there's one exchange a minute. An exchange takes about 14,000 CPU cycles,
+  and a missing nesp32 about 19,000, leaving room in the 29,780-cycle frame.
+  The local time is worked out in the next NMI (up to about 14,500 cycles).
+* **OUT0 rests high.** `$4016` bit 0 is the controllers' latch, the Family
+  BASIC keyboard's row reset, the Data Recorder's output and the line to the
+  nesp32. v1.7 left it low and scanned the keyboard matrix every frame, which
+  the nesp32 would hear as a 1,400-cycle break each frame. Now:
+  * the controller is read by dropping OUT0 for the 8 reads, with no
+    separate strobe pulse;
+  * the keyboard is looked for 4 times a second without dropping OUT0, and
+    it's only scanned once it has answered 3 looks in a row. Then the pad is
+    read inside the scan, so OUT0 still falls just once a frame;
+  * tape saving and loading leave it high when they finish. (While a tape
+    is saving, the nesp32 hears noise; it ignores anything that isn't a
+    whole, good frame.)
+* **The link library** is nesp32's own `nes/lib/nesp.inc`, copied into
+  `src/nesp/` (GPL-3.0). `tools/gen_link.py` writes the cycle-counted send and
+  receive routines; it's a smaller rewrite of nesp32's generator for the one
+  receiver Ninten-dos uses, with the same timing.
+
+### What has been tested
+
+* `tests/nesp_test.py` runs the ROM's link code on py65 against a model of
+  the nesp32's line, written from nesp32's protocol document. The model
+  checks every bit at 21 cycles a bit, the CRC, the hello and SYS TIME. It
+  also checks the retry rules, a slow reply, a nesp32 with no time yet, a
+  nesp32 unplugged and plugged back in, and the frame budget. It checks the
+  local time against Python's time zone database for 13 zones, 2011-2099,
+  including every changeover hour.
+* `tests/famikey_test.py` checks that OUT0 rests high and falls once a frame,
+  with and without a keyboard, and that the keyboard is found and lost when
+  plugged in and out.
+* NESOS's own tests all pass (shell, BASIC, tape, BIOS, boot from all MMC1
+  power-on states, NES-Diag, vblank budget).
+* **Not yet done on hardware:** a real nesp32, a real console, the Family
+  BASIC keyboard's probe through real wiring, and real reply times (the
+  receiver waits up to 8.3 ms).
+
+## Licence
+
+Ninten-dos 32 includes nesp32's link library (`src/nesp/nesp.inc`) and follows
+its link generator, which are under the GNU GPL version 3
+(`src/nesp/LICENSE`). A ROM built from this tree includes that code.
+
+---
+
+The rest of this README is NESOS's, from v1.7. On screen the system now says
+NINTEN-DOS 32.
+
+# NESOS (v1.7)
 
 A small preemptive multitasking operating system for the Nintendo Entertainment
 System / Famicom. It's written in 6502 assembly and built to run on original
 hardware.
-
-![NESOS running three background tasks while the shell is in use](docs/screenshot.png)
-
-## Downloads
-
-[![Download NESOS ROM](https://img.shields.io/badge/Download-NESOS%20ROM%20(.nes)-2ea44f?style=for-the-badge&logo=github)](https://github.com/Trevor792221/Claude/releases/latest/download/nesos.nes)
-[![Download the Family BASIC Android app](https://img.shields.io/badge/Download-Family%20BASIC%20app%20(.apk)-c8102e?style=for-the-badge&logo=android&logoColor=white)](https://github.com/Trevor792221/Claude/releases/latest/download/FamilyBASIC-English.apk)
-
-* **NESOS ROM:** run it in an emulator or on a flash cart.
-* **Android app:** a Famicom emulator with an on-screen Family BASIC
-  keyboard. It runs NESOS, and translates Family BASIC to English when you
-  give it your own Japanese v1.0 ROM.
-
-All versions are on the [Releases page](https://github.com/Trevor792221/Claude/releases).
 
 * **Preemptive multitasking.** Six task slots with round-robin scheduling on
   every vblank. Each task has its own stack slice and its own zero-page context.
@@ -138,7 +235,7 @@ On screen the system is called NINTEN-DOS. At power-on it shows each boot
 stage as it goes, with a progress bar at the bottom of the screen:
 
 ```
-NINTEN-DOS 1.0 starting up
+NINTEN-DOS 32 starting up.
 
 cpu ........ 2A03 ok
 ram ........ 2K ok
@@ -174,26 +271,31 @@ Hold **SELECT + START** while the console powers on or resets, until the
 BIOS screen appears:
 
 ```
-NINTEN-DOS BIOS SETUP
+NINTEN-DOS 32 BIOS SETUP
 
-cpu        Ricoh 2A03
-clock      1.79 MHz  NTSC
-ram        2048 bytes ok
-cart ram   8192 bytes ok
-self test  passed
-disk free  6016 bytes
-
-> hour     01 PM
-  minute   58
-  clock    12-hour
+cpu           Ricoh 2A03
+clock         1.79 MHz  NTSC
+ram           2048 bytes ok
+cart ram      8192 bytes ok
+self test     passed
+disk free     6016 bytes
+nesp32        time synced
+> hour        13
+  minute      58
+  clock       24-hour
+  time zone   UTC-6:00
+  summer time US rule
   diagnostics
   exit
 
-time now   01:58:00 PM
+time now      13:58:00
 ```
 
-* Up and down choose an item. Left and right change the hour, the minute or
-  the clock format. START, or A on `exit`, carries on with the boot.
+* Up and down choose an item. Left and right change the hour, the minute, the
+  clock format, the time zone (15 minutes a press) or the summer time rule.
+  START, or A on `exit`, carries on with the boot.
+* With a nesp32 that knows the time, an hour or minute set here is set again
+  from the nesp32 within a minute.
 * A on `diagnostics` restarts into NES-Diag, the same as the `diag` command
   (see [Hardware diagnostics](#hardware-diagnostics)).
 * **Clock speed** is the CPU clock for the region found at boot: 1.79 MHz

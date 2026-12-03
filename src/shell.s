@@ -8,7 +8,7 @@ shell_main:
         jsr kb_draw
         jsr kb_sprite
         jsr term_clear
-        PRINT {"NINTEN-DOS 1.0 for the NES", KEY_NL}
+        PRINT {"NINTEN-DOS 32 for the NES.", KEY_NL}
         PRINT "self test ok: CPU "
         jsr print_cpu
         PRINT {" RAM 10K", KEY_NL}
@@ -210,7 +210,8 @@ execute:
         pha
         rts
 @unknown:
-        PRINT "unknown command: "
+        jsr ext_command         ; v1.7: PRINT; ext_command prints it if
+        .byte "unknown command: ", 0    ; no added command has the name
         jsr print_word
         jmp newline
 
@@ -262,7 +263,8 @@ cmd_cls:
         jmp term_clear
 
 cmd_ver:
-        PRINT {"NINTEN-DOS 1.0", KEY_NL, "cpu "}
+        jsr ver_banner          ; v1.7: PRINT; ver_banner skips this
+        .byte "NINTEN-DOS 1.0", KEY_NL, "cpu ", 0
         jsr print_cpu
         PRINT " @ "
         ldx region

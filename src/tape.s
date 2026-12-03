@@ -188,7 +188,7 @@ tape_write:
         lda tsum+1
         jsr tape_byte
         T_ZEROS T_TRAILER
-        lda #$00
+        lda #OUT0_MARK          ; v1.7: #$00
         sta JOY1
         rts
 
@@ -466,7 +466,7 @@ tape_on:
 
 ; Back to normal: NMI on from the start of a vblank, as at boot.
 tape_off:
-        lda #$00
+        lda #OUT0_MARK          ; v1.7: #$00
         sta JOY1
         bit PPUSTATUS
 :       bit PPUSTATUS

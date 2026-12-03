@@ -30,7 +30,7 @@ kbd_delay:
         bne @l
         rts
 
-read_keyboard:
+read_keyboard_v17:              ; Ninten-dos 32 scans with read_keyboard (ext.s)
         lda #$05                ; enable + reset to row 0
         sta JOY1
         nop                     ; >= 12 cycles before the first column select

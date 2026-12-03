@@ -55,7 +55,7 @@ class Boot(unittest.TestCase):
         self.assertIn('NINTEN-DOS', s.row(1))
         self.assertIn('TASKS:2', s.row(1))
         term = s.terminal()
-        self.assertEqual(term[0], 'NINTEN-DOS 1.0 for the NES')
+        self.assertEqual(term[0], 'NINTEN-DOS 32 for the NES.')
         self.assertEqual(term[1], 'self test ok: CPU 2A03 RAM 10K')
         self.assertIn('disk formatted', term)
         self.assertTrue(any(l.startswith('>') for l in term))
@@ -67,7 +67,7 @@ class Boot(unittest.TestCase):
         s = Sim.__new__(Sim)
         s.nes, s.frame = NES(ROM), None
         s.step(60)                        # part way through the boot screen
-        self.assertEqual(s.terminal()[0], 'NINTEN-DOS 1.0 starting up')
+        self.assertEqual(s.terminal()[0], 'NINTEN-DOS 32 starting up.')
         self.assertTrue(s.terminal()[2].startswith('cpu ........ 2A03 ok'))
         bar = s.row(26, raw=True)
         self.assertEqual((bar[1], bar[26]), (ord('['), ord(']')))
@@ -76,7 +76,7 @@ class Boot(unittest.TestCase):
         self.assertEqual(bar[2:26], [0x01] * filled + [0x02] * (24 - filled))
         self.assertEqual(s.row(26)[27:31], '%3d%%' % (filled * 100 // 24))
         s.wait_boot()
-        self.assertNotIn('NINTEN-DOS 1.0 starting up', s.terminal())
+        self.assertNotIn('NINTEN-DOS 32 starting up.', s.terminal())
         log = []                          # the log, as it stood at the end
         s2 = Sim.__new__(Sim)
         s2.nes, s2.frame = NES(ROM), None
@@ -174,8 +174,16 @@ class Shell(unittest.TestCase):
         self.assertEqual(self.s.nes[buf + 1], 0x30)
 
     def test_ver_uptime(self):
-        self.assertEqual(self.s.run('ver')[:2], ['NINTEN-DOS 1.0', 'cpu 2A03 @ NTSC 60Hz'])
+        self.assertEqual(self.s.run('ver')[:3], ['NINTEN-DOS 32 beta 1', 'nesp32 not found',
+                                                'cpu 2A03 @ NTSC 60Hz'])
         self.assertTrue(self.s.run('up')[0].startswith('up 0:'))
+
+    def test_date_without_nesp32(self):
+        out = self.s.run('date')
+        self.assertEqual(out[:2], ['date unknown: no nesp32 has', 'set the clock yet'])
+        self.assertRegex(out[2], r'^time \d\d:\d\d:\d\d$')
+        self.assertEqual(out[3:5], ['zone UTC+0:00', 'nesp32 not found'])
+        self.assertEqual(self.s.run('dates')[0], 'unknown command: dates')
 
 
 class FamicomKeyboard(unittest.TestCase):
@@ -203,7 +211,7 @@ class FamicomKeyboard(unittest.TestCase):
     def test_absent_in_emulator(self):
         s = Sim()
         self.assertEqual(s.nes[0x3C], 0)
-        self.assertEqual(s.run('ver')[4], 'keyboard: pad only')
+        self.assertEqual(s.run('ver')[5], 'keyboard: pad only')
 
 
 class Files(unittest.TestCase):
@@ -472,7 +480,7 @@ class DataRecorder(unittest.TestCase):
         self.assertEqual([l for l in term if l][-1], '>', 'B is not also a backspace')
         s.step(70)
         self.assertNotEqual(s.row(1)[22:30], clock, 'clock runs again')
-        self.assertEqual(s.run('ver', fast=True)[0], 'NINTEN-DOS 1.0')
+        self.assertEqual(s.run('ver', fast=True)[0], 'NINTEN-DOS 32 beta 1')
 
     def test_basic_csave_cload(self):
         s = Sim()
@@ -494,7 +502,7 @@ class Bios(unittest.TestCase):
         s.nes.controller = NES_INPUT_SELECT | NES_INPUT_START
         for _ in range(300):
             s.step()
-            if s.terminal()[0] == 'NINTEN-DOS BIOS SETUP':
+            if s.terminal()[0] == 'NINTEN-DOS 32 BIOS SETUP':
                 break
         s.step(20)
         s.nes.controller = 0
@@ -505,12 +513,15 @@ class Bios(unittest.TestCase):
         s = Sim.__new__(Sim)
         s.nes, s.frame = NES(ROM), None
         term = self.bios(s)
-        self.assertEqual(term[2:8], [
-            'cpu        Ricoh 2A03', 'clock      1.79 MHz  NTSC',
-            'ram        2048 bytes ok', 'cart ram   8192 bytes ok',
-            'self test  passed', 'disk free  6144 bytes'])
-        self.assertEqual(term[9:14], ['> hour     00', '  minute   00',
-                                      '  clock    24-hour', '  diagnostics',
+        self.assertEqual(term[2:9], [
+            'cpu           Ricoh 2A03', 'clock         1.79 MHz  NTSC',
+            'ram           2048 bytes ok', 'cart ram      8192 bytes ok',
+            'self test     passed', 'disk free     6144 bytes',
+            'nesp32        not found'])
+        self.assertEqual(term[9:16], ['> hour        00', '  minute      00',
+                                      '  clock       24-hour',
+                                      '  time zone   UTC+0:00',
+                                      '  summer time off', '  diagnostics',
                                       '  exit'])
         for b in [NES_INPUT_RIGHT] * 14 + [NES_INPUT_DOWN] + [NES_INPUT_LEFT] * 2:
             s.press(b)
@@ -518,9 +529,9 @@ class Bios(unittest.TestCase):
         s.press(NES_INPUT_RIGHT)              # 12-hour clock
         s.settle(20)
         term = s.terminal()
-        self.assertEqual(term[9:12], ['  hour     02 PM', '  minute   58',
-                                      '> clock    12-hour'])
-        self.assertTrue(term[15].startswith('time now   02:58:'))
+        self.assertEqual(term[9:12], ['  hour        02 PM', '  minute      58',
+                                      '> clock       12-hour'])
+        self.assertTrue(term[17].startswith('time now      02:58:'))
         s.press(NES_INPUT_START)
         s.wait_boot()                         # then the normal boot
         self.assertIn('disk formatted', s.terminal())
@@ -537,10 +548,20 @@ class Bios(unittest.TestCase):
     def bios_after_reset(self, s):
         s.nes.reset()
         term = self.bios(s)
-        self.assertEqual(term[11], '  clock    12-hour')
+        self.assertEqual(term[11], '  clock       12-hour')
         s.press(NES_INPUT_DOWN)
         s.press(NES_INPUT_DOWN)
         s.press(NES_INPUT_LEFT)               # back to 24 hours
+        s.press(NES_INPUT_DOWN)
+        for b in [NES_INPUT_LEFT] * 25:       # UTC-6:15 ...
+            s.press(b)
+        s.press(NES_INPUT_RIGHT)              # ... UTC-6:00
+        s.press(NES_INPUT_DOWN)
+        s.press(NES_INPUT_RIGHT)              # summer time on, then US rule
+        s.press(NES_INPUT_RIGHT)
+        s.settle(20)
+        self.assertEqual(s.terminal()[12:14], ['  time zone   UTC-6:00',
+                                               '> summer time US rule'])
         s.press(NES_INPUT_DOWN)
         s.press(NES_INPUT_RIGHT)              # nothing to change here
         s.press(NES_INPUT_DOWN)
@@ -550,13 +571,13 @@ class Bios(unittest.TestCase):
 
     def test_plain_boot_skips_it(self):
         s = Sim()
-        self.assertNotIn('NINTEN-DOS BIOS SETUP', s.terminal())
+        self.assertNotIn('NINTEN-DOS 32 BIOS SETUP', s.terminal())
 
     def test_diagnostics(self):
         s = Sim.__new__(Sim)
         s.nes, s.frame = NES(ROM), None
         self.bios(s)
-        for _ in range(3):
+        for _ in range(5):
             s.press(NES_INPUT_DOWN)
         s.press(NES_INPUT_A)                  # A on "diagnostics"
         Diag.check_diag_runs(self, s)
