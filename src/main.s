@@ -32,3 +32,4 @@
         .include "banks.s"
         .include "setup.s"
         .include "btkbd.s"
+        .include "xs.s"

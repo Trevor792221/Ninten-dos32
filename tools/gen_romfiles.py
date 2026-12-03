@@ -38,7 +38,7 @@ FILES = {
                  'src/fetch_b.s', 'src/mailbox.s', 'src/mailbox_req.s',
                  'src/setup.s', 'src/btkbd.s'],
     'FS':       ['src/fs.s'],
-    'TAPE':     ['src/tape.s'],
+    'TAPE':     ['src/tape.s', 'src/xs.s'],
     'SHELL':    ['src/shell.s', 'src/commands.s', 'src/nav.s', 'src/fardata.s',
                  'src/install.s', 'src/install_more.s', 'src/install_data.s',
                  'src/install_msgs.s'],

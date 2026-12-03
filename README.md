@@ -1,13 +1,13 @@
 # Ninten-dos 32
 
-[![Download beta build 14](https://img.shields.io/badge/Download-Beta%20build%2014%20(.nes)-f0a020?style=for-the-badge&logo=github)](https://github.com/Trevor792221/Ninten-dos32/raw/beta/ninten-dos32-build14.nes)
+[![Download beta build 15](https://img.shields.io/badge/Download-Beta%20build%2015%20(.nes)-f0a020?style=for-the-badge&logo=github)](https://github.com/Trevor792221/Ninten-dos32/raw/beta/ninten-dos32-build15.nes)
 
 The button gets the newest beta build from the `beta` branch. What changed
 in it is in [`RELEASE_NOTES.md`](RELEASE_NOTES.md).
 
 **Build numbers.** Every beta build has a number, one more than the build
-before. It's in the ROM's file name (`ninten-dos32-build14.nes`) and in what
-`ver` prints (`NINTEN-DOS 32 beta build 14`). The number is kept in the
+before. It's in the ROM's file name (`ninten-dos32-build15.nes`) and in what
+`ver` prints (`NINTEN-DOS 32 beta build 15`). The number is kept in the
 `BUILD` file. For a new beta build: add 1 to `BUILD`, run `make test`, then
 `make dist`. `make dist` puts the ROM in place of the last one and prints its
 CRC32 and SHA-1 for the release notes. Then update the button above, and
@@ -20,7 +20,7 @@ The nesp32 is an ESP32 on Wi-Fi that answers the console over a serial line,
 and Ninten-dos 32 uses it to keep its clock right.
 
 **Status: beta.** Builds go on the `beta` branch, with the ROM as
-[`ninten-dos32-build14.nes`](ninten-dos32-build14.nes) and what changed in
+[`ninten-dos32-build15.nes`](ninten-dos32-build15.nes) and what changed in
 [`RELEASE_NOTES.md`](RELEASE_NOTES.md). Nothing is released as stable until
 it has been tried on a real console.
 
@@ -35,6 +35,16 @@ it has been tried on a real console.
   console is busy until it's ready for them, so none are lost. A nesp32
   firmware with no keyboard service is said hello to again without it, and
   everything else works as before.
+* **Speed tests for XS-1 on the tape jacks.** XS-1 is a storage board for
+  the Family BASIC keyboard's SAVE and LOAD jacks (its spec, wiring and
+  firmware are on the `hardware/external-storage` branch). `jacktest` times
+  tones played into LOAD (NESOS's `linktest`, renamed), and `jacktest out`
+  plays them on SAVE for XS-1 to time. `xs` says hello to XS-1; `xs speed`,
+  `xs echo` and `xs stream` move 512-byte blocks and print bytes a second;
+  `xs stats` shows what XS-1 lost; `xs profile` and `xs up` set the timing.
+  `help xs` and `help jacktest` list the options.
+* **`tload` works on a real keyboard.** Checking B no longer switches the
+  recorder input off (NESOS v1.10's fix).
 * **`nesp32`: set up the nesp32 from the console.** No other ROM is needed
   to put the nesp32 on Wi-Fi or to pair a Bluetooth keyboard with it. The
   `nesp32` command opens a setup screen that shows the Wi-Fi state (the
@@ -240,9 +250,14 @@ py65.
 * `tests/famikey_test.py` checks that OUT0 rests high and falls once a frame,
   with and without a keyboard, and that the keyboard is found and lost when
   plugged in and out.
+* `tests/xs_test.py` runs the XSP driver on py65 against a model of XS-1 on
+  the tape jacks: requests and replies both ways, every half the console
+  sends checked to the cycle, every phase of the reader's polling loop, a
+  lost reply, no XS-1. `tests/xs_shell_test.py` checks `jacktest` and `xs` at
+  the prompt.
 * NESOS's own tests all pass (shell, BASIC, tape, BIOS, boot from all MMC1
   power-on states, NES-Diag, vblank budget).
-* **Not yet done on hardware:** a real nesp32, a real console, the Family
+* **Not yet done on hardware:** XS-1, a real nesp32, a real console, the Family
   BASIC keyboard's probe through real wiring, and real reply times (the
   receiver waits up to 8.3 ms).
 

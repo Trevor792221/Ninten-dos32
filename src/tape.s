@@ -244,23 +244,12 @@ tape_get:
 @lost:  sec
         rts
 
-; C set if B is pressed on controller 1.  Readback is off while the pad is
-; read (it shares the port), then on again.  Preserves C on the way out.
+; C set if B is pressed on controller 1.  v1.7's strobed the pad with
+; readback off; tape_cancel2 (xs.s) keeps it on.  32 bytes, as in
+; v1.7, so nothing after it moves.
 tape_cancel:
-        lda #$01
-        sta JOY1
-        lsr a
-        sta JOY1
-        lda JOY1                ; A
-        lda JOY1                ; B
-        and #$01
-        cmp #$01
-        lda #$04
-        sta JOY1
-        lda JOY1
-        and #$02
-        sta tlev
-        rts
+        jmp tape_cancel2        ; v1.7: lda #$01 / sta JOY1 / lsr a ...
+        .res 29, $EA
 
 ; A = one leader cycle as tape_sync measured it.  P = A + T_KS is the
 ; cycle's real length; the sync threshold is 2.25 P and the bit threshold

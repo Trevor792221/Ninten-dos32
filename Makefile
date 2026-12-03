@@ -64,6 +64,8 @@ test: $(ROM)
 	$(PYTHON) tests/nesp_test.py
 	$(PYTHON) tests/setup_test.py
 	$(PYTHON) tests/famikey_test.py
+	$(PYTHON) tests/xs_test.py
+	$(PYTHON) tests/xs_shell_test.py
 	$(PYTHON) tests/test_nesos.py
 
 clean:

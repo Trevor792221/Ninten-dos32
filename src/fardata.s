@@ -98,7 +98,14 @@ use_view: .byte "view FILE  or  view ADDRESS", KEY_NL, "show the ROM as hex or 6
           .byte "assembly: view kernel.sys,", KEY_NL, "view 7:C000, view $6000 (RAM)", KEY_NL
           .byte "A: hex/asm, U/D: a line,", KEY_NL, "L/R: a page, B: done", KEY_NL, 0
 help_ext: .byte "dirs:  cd dir tree view date", KEY_NL, "progs: run NAME  install NAME", KEY_NL
-          .byte "setup: nesp32 (wi-fi, keys)", KEY_NL, 0
+          .byte "setup: nesp32 (wi-fi, keys)", KEY_NL
+          .byte "tests: jacktest  xs (XS-1)", KEY_NL, 0
 use_nesp: .byte "nesp32", KEY_NL, "set up the nesp32: join a", KEY_NL
           .byte "wi-fi network, pair a", KEY_NL, "Bluetooth keyboard, or forget", KEY_NL
           .byte "them. U/D, A: go, B: done", KEY_NL, 0
+use_jack: .byte "jacktest [out] [wide]", KEY_NL, "test the tape jacks: time the", KEY_NL
+          .byte "tones XS-1 (or a phone) plays", KEY_NL, "into LOAD. out: play them on", KEY_NL
+          .byte "SAVE for XS-1 to time. B stops", KEY_NL, 0
+use_xs:   .byte "xs [speed|echo|stream [N]]", KEY_NL, "xs stats|profile|up ...", KEY_NL
+          .byte "XS-1 on the tape jacks: say", KEY_NL, "hello, test speed both ways,", KEY_NL
+          .byte "show its counters, set timing", KEY_NL, 0

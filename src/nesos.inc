@@ -262,6 +262,26 @@ cf_vec         = $7E            ; 16 bit: call_far's routine (banks.s)
 far_n          = $63EC          ; far.s: bytes to copy
 far_x          = $63ED          ; far.s: far_print's place
 
+; ---- XS-1 and jacktest (xs.s): the last of the nesp32 link's spare WRAM ------
+XSW        = NESP_WRAM + $B0    ; $65F0-$65FF
+xs_magic   = XSW + 0            ; XS_MAGIC once the rest has been set
+xs_seq     = XSW + 1            ; the next request's sequence number
+xs_B       = XSW + 2            ; down timing (CPU cycles): B, E, D
+xs_E       = XSW + 3
+xs_D       = XSW + 4
+xs_prof    = XSW + 5            ; 0, 1, or $FF: set by "xs profile B E D"
+xs_un0     = XSW + 6            ; up timing as delay counts (xs_upset)
+xs_udn     = XSW + 7
+tcrate     = XSW + 8            ; tape_cancel2's calls: B is read every 4th
+xs_ran     = XSW + 9            ; xs_cmd: 1 if the word was one of its
+xc_n       = XSW + 10           ; a test: blocks asked for, done,
+xc_i       = XSW + 11
+xc_good    = XSW + 12           ; good, bad, sent again
+xc_bad     = XSW + 13
+xc_again   = XSW + 14
+xc_cmd     = XSW + 15           ; which test
+XS_MAGIC   = $58
+
 ; ---- directories (nav.s): spare WRAM after the nesp32 link's ---------------
 NAV        = NESP_WRAM + $74    ; $65B4-$65E1
 nav_cwd    = NAV + 0            ; 0 C:\, 1 SYSTEM, 2 BIN, 3 APPS, 4 DIAG

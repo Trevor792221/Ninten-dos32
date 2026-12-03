@@ -1,3 +1,79 @@
+## Ninten-dos 32 build 15
+
+### New: speed tests for XS-1 on the tape jacks
+
+XS-1 is a storage board for the Family BASIC keyboard's data recorder jacks
+(SAVE and LOAD), with its own protocol, XSP. Its spec, wiring and
+speed-test firmware are on the `hardware/external-storage` branch. This
+build has the console's side of the speed tests.
+
+* **`jacktest`** is NESOS's `linktest`, renamed: it times the tones played
+  into LOAD and prints each one's frequency, skew and jitter. It first asks
+  XS-1 to play them; with no XS-1 it listens for a phone, as before.
+  `jacktest wide` adds 13, 16, 19 and 22 kHz.
+* **`jacktest out`** plays the same tones on SAVE (OUT0), and XS-1 sends back
+  what it measured. Nothing has measured that direction before.
+* **`xs`** says hello to XS-1: its firmware, whether it has a card, and the
+  timing both ways.
+* **`xs speed [N]`** reads N blocks of 512 bytes from XS-1 (default 10, up
+  to 30) and checks every byte; **`xs echo [N]`** sends 512 bytes and gets
+  them back. Both print good and bad blocks, how many were sent again, the
+  time XS-1's clock measured, and bytes a second.
+* **`xs stream [N]`** reads the blocks XS-1's `stream` command sends on its
+  own, with no requests.
+* **`xs stats`** shows what XS-1 has lost, and at which step.
+* **`xs profile 0|1`** or **`xs profile B E D`** sets the timing from XS-1 to
+  the console; **`xs up B D`** sets the console's own sending timing.
+
+How it works: every half cycle carries 2 bits by its length. The console
+reads with a 16-cycle polling loop and a table from count to symbol, built
+from the timing, and sends with cycle-counted delays (every half exactly
+`5 n + 33` cycles). `$4016` bit 2 stays set for the whole session. The NMI is
+off for a session, as for tape, so the clock catches up at the nesp32's next
+resync.
+
+### Fixed
+
+* **`tload` and `CLOAD` on a real keyboard.** To check B, v1.7 strobed the
+  pad with `$4016` bit 2 clear, which switches the keyboard's recorder input
+  off; on a real keyboard it then reads wrong for about a millisecond, so
+  the loaders never found the signal (NESOS v1.10 found and fixed this). The
+  strobe now keeps bit 2 set, and B is read every 4th time the search
+  restarts.
+
+### Changed
+
+* bank 4's code (`OVL`) starts on a page boundary, so the timed loops can be
+  kept on one page each. jacktest's 256-sample input copier is in bank 5,
+  run with `call_far`. `TAPE.SYS` includes `xs.s`.
+
+### Tested
+
+* `tests/xs_test.py` runs the driver on py65 against a model of XS-1 that
+  decodes the console's edges and answers at exact cycles: HELLO, 512-byte
+  PATTERN in both profiles at every phase of the polling loop, ECHO at two
+  up timings with every half checked to the cycle, a lost reply sent again,
+  no XS-1, SETPROFILE, edge wobble, and bit 2 never cleared.
+* `tests/xs_shell_test.py`: the commands, their help, and what they say
+  with no XS-1, in cynes. All the other tests still pass.
+* Not yet tried on a real console with XS-1. XS-1's firmware needs its
+  `TIME` command (firmware 0.2, on the hardware branch) for `xs speed` and
+  `xs echo`.
+
+### Download
+
+| File | What it is |
+|------|------------|
+| **`ninten-dos32-build15.nes`** | The ROM. Mapper 1 (MMC1 / SNROM), 128 KB PRG, 8 KB CHR-RAM, 8 KB battery PRG-RAM. |
+
+| | |
+|---|---|
+| Size | 131,088 bytes |
+| CRC32 | `24717CF8` |
+| SHA-1 | `55aac86542bbd9cb1e93cb460f5f44c3906fee11` |
+
+---
+
 ## Ninten-dos 32 build 14
 
 ### New: a Bluetooth keyboard
