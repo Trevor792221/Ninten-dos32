@@ -1,3 +1,30 @@
+## Ninten-dos 32 beta 2
+
+### Fixed
+
+* **`kill 2` stopped the status-bar clock.** Task 2 is the clock's display
+  task, so killing it froze the time on screen. (The time itself kept
+  counting in the NMI, and came back on a reboot.) The system tasks 0, 1
+  and 2 can't be killed now: `kill` says `task 2 is a system task` and
+  leaves it running. `kill` takes 3-5.
+
+### Download
+
+| File | What it is |
+|------|------------|
+| **`ninten-dos32.nes`** | The ROM. Mapper 1 (MMC1 / SNROM), 128 KB PRG, 8 KB CHR-RAM, 8 KB battery PRG-RAM. |
+
+| | |
+|---|---|
+| Size | 131,088 bytes |
+| CRC32 | `A5DB1324` |
+| SHA-1 | `433632fb0a7344a400b8ada8b2de96e521e795ad` |
+
+v1.7's code is still at its v1.7 addresses: this adds 3 same-size patches
+to `kill` (16 in all, listed by `tools/check_v17.py`).
+
+---
+
 ## Ninten-dos 32 beta 1
 
 The first build of Ninten-dos 32: NESOS v1.7, with its clock set from a
@@ -31,7 +58,7 @@ on a real console or with a real nesp32 yet.
 ### Kept from v1.7
 
 Every byte of v1.7's code is at its v1.7 address (NESOS v1.8 moved its code
-and stopped booting on real consoles). The 13 patched spots are listed by
+and stopped booting on real consoles). The 13 patched spots (in beta 1) are listed by
 `tools/check_v17.py`. That's also why `help` doesn't list `date`: listing it
 would move v1.7's tables. NES-Diag, the Data Recorder, BASIC, the boot
 screen, the BIOS and the power-on self test are all still here.

@@ -31,6 +31,9 @@ it has been tried on a real console.
   Southern-hemisphere rules aren't built in: use `on` and `off` by season.
 * **`date`** prints the day, the date, the time, the zone and what the nesp32
   link is doing. The date is known only once a nesp32 has set the clock.
+* **The system tasks can't be killed.** `kill` takes tasks 3-5 only; for
+  0 (idle), 1 (shell) and 2 (the status-bar clock) it says so and does
+  nothing.
 * **`ver`** and the BIOS show the link's state: `not found`, `asking...`,
   `no time yet` (the nesp32 is there but isn't on a network yet, or hasn't
   reached a time server), `update it` (its firmware doesn't speak this
@@ -59,7 +62,7 @@ keyboard still work.
   booted it. So Ninten-dos 32 changes v1.7's code only with same-size patches
   (a `jsr` in place of a `jsr`, and so on) and puts its own code after it.
   Banks 0-5 and the reset stubs are v1.7's byte for byte.
-  `tools/check_v17.py` lists every patched byte (13 runs, each marked
+  `tools/check_v17.py` lists every patched byte (16 runs, each marked
   `v1.7:` in the source), and `make test` runs it.
 * **Exchanges happen inside the NMI.** NESOS switches tasks in its NMI, so
   the link can't be used from a task (an NMI in the middle of a byte would

@@ -705,12 +705,12 @@ cmd_run:
         rts
 
 cmd_kill:
-        jsr parse_dec
+        jsr kill_parse          ; v1.7: jsr parse_dec (bios2.s)
         bcs @bad
         lda num+1
         bne @bad
         lda num
-        cmp #2
+        cmp #FIRST_USER         ; v1.7: #2 -- the clock can't be killed
         bcc @bad
         cmp #MAX_TASKS
         bcs @bad
@@ -727,7 +727,7 @@ cmd_kill:
         rts
 @none:  PRINT {"no such task", KEY_NL}
         rts
-@bad:   PRINT {"kill 2-5 (see ps)", KEY_NL}
+@bad:   PRINT {"kill 3-5 (see ps)", KEY_NL}
         rts
 
 ; mem ADDR: hex dump 64 bytes (PPU/APU registers are shown as --)

@@ -399,7 +399,7 @@ wday_hi: .hibytes wd_sun, wd_mon, wd_tue, wd_wed, wd_thu, wd_fri, wd_sat
 ; ver: Ninten-dos 32's banner in place of v1.7's, which follows the jsr
 ; and is skipped
 ver_banner:
-        PRINT {"NINTEN-DOS 32 beta 1", KEY_NL, "nesp32 "}
+        PRINT {"NINTEN-DOS 32 beta 2", KEY_NL, "nesp32 "}
         jsr print_net_state
         PRINT {KEY_NL, "cpu "}
         pla                     ; past v1.7's inline string
@@ -417,3 +417,24 @@ ver_banner:
         lda ptr1
         pha
         rts
+
+; kill: v1.7's parse_dec, then a word for the system tasks (0 idle,
+; 1 shell, 2 clock), which can't be killed.  For those the kill command
+; is left out: the return into it is dropped.
+kill_parse:
+        jsr parse_dec
+        bcs @r
+        lda num+1
+        bne @ok
+        lda num
+        cmp #FIRST_USER
+        bcs @ok
+        pla
+        pla
+        PRINT "task "
+        lda num
+        ora #'0'
+        jsr term_putc
+        PRINT {" is a system task", KEY_NL, "and can't be killed", KEY_NL}
+@ok:    clc
+@r:     rts

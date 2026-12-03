@@ -174,7 +174,7 @@ class Shell(unittest.TestCase):
         self.assertEqual(self.s.nes[buf + 1], 0x30)
 
     def test_ver_uptime(self):
-        self.assertEqual(self.s.run('ver')[:3], ['NINTEN-DOS 32 beta 1', 'nesp32 not found',
+        self.assertEqual(self.s.run('ver')[:3], ['NINTEN-DOS 32 beta 2', 'nesp32 not found',
                                                 'cpu 2A03 @ NTSC 60Hz'])
         self.assertTrue(self.s.run('up')[0].startswith('up 0:'))
 
@@ -342,7 +342,15 @@ class Tasks(unittest.TestCase):
         self.assertEqual(s.run('kill 3')[0], 'killed')
         self.assertEqual(s.row(2)[1:11].strip(), '')
         self.assertEqual(s.run('kill 3')[0], 'no such task')
-        self.assertEqual(s.run('kill 1')[0], 'kill 2-5 (see ps)')
+        for n in (0, 1, 2):                   # the system tasks stay
+            self.assertEqual(s.run('kill %d' % n)[:2],
+                             ['task %d is a system task' % n, "and can't be killed"])
+        self.assertEqual(s.run('kill 6')[0], 'kill 3-5 (see ps)')
+        self.assertEqual(s.run('kill')[0], 'kill 3-5 (see ps)')
+        clock = s.row(1)[21:31]
+        s.step(70)
+        self.assertNotEqual(s.row(1)[21:31], clock, 'the status bar clock runs on')
+        self.assertTrue(s.run('ps')[3].startswith('2  clock'))
         self.assertEqual(s.run('run tune')[0], 'started as task 3')
         self.assertEqual(s.run('run x')[0], 'run: spin count tune ball')
 
@@ -480,7 +488,7 @@ class DataRecorder(unittest.TestCase):
         self.assertEqual([l for l in term if l][-1], '>', 'B is not also a backspace')
         s.step(70)
         self.assertNotEqual(s.row(1)[22:30], clock, 'clock runs again')
-        self.assertEqual(s.run('ver', fast=True)[0], 'NINTEN-DOS 32 beta 1')
+        self.assertEqual(s.run('ver', fast=True)[0], 'NINTEN-DOS 32 beta 2')
 
     def test_basic_csave_cload(self):
         s = Sim()
