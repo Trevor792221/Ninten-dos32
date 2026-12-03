@@ -492,8 +492,8 @@ cmd_help:
         sta ptr1
         lda #>str_help
         sta ptr1+1
-        jmp print_str
-@one:   jsr find_cmd
+        jmp help_all            ; v1.7: jmp print_str (nav.s)
+@one:   jsr help_find           ; v1.7: jsr find_cmd
         bcc :+
         PRINT {"no such command", KEY_NL}
         rts

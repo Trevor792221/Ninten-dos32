@@ -1,5 +1,6 @@
 """Drive NESOS in the cynes emulator through its on-screen keyboard."""
 import os
+import re
 from cynes import NES, NES_INPUT_A, NES_INPUT_B, NES_INPUT_START, NES_INPUT_SELECT
 from cynes import NES_INPUT_UP, NES_INPUT_DOWN, NES_INPUT_LEFT, NES_INPUT_RIGHT
 
@@ -17,7 +18,19 @@ ROWS, COLS = 4, 14
 KB_ROW, KB_COL, KB_SHIFT = 0x42, 0x43, 0x44
 SCREEN = 0x6000
 KBQ, KBQ_HEAD, KBQ_TAIL = 0x63E4, 0x3A, 0x3B
-PROMPTS = ('> ', '* ', 'guess? ', '] ')
+PROMPTS = ('* ', 'guess? ', '] ')
+SHELL_PROMPT = re.compile(r'^C:\\[A-Z]*>')     # C:\>, C:\SYSTEM>
+
+
+def prompt_len(line):
+    """Length of the prompt the line starts with, or None."""
+    m = SHELL_PROMPT.match(line)
+    if m:
+        return m.end()
+    for p in PROMPTS:
+        if line.startswith(p):
+            return len(p)
+    return None
 
 
 class Sim:
@@ -34,7 +47,7 @@ class Sim:
             term = self.terminal()
             booting = booting or term[0] == 'NINTEN-DOS 32 starting up.'
             lines = [l for l in term if l]
-            if booting and lines[-1].startswith('>'):
+            if booting and SHELL_PROMPT.match(lines[-1]):
                 self.settle(5)
                 return
         raise AssertionError('no shell prompt after boot:\n' + '\n'.join(self.terminal()))
@@ -145,9 +158,9 @@ class Sim:
         cmd = shown
         # locate the command line and return the lines after it
         for i in range(len(after) - 1, -1, -1):
-            for prompt in PROMPTS:
-                if after[i].startswith(prompt) and after[i][len(prompt):].rstrip() == cmd.rstrip():
-                    return after[i + 1:]
+            n = prompt_len(after[i])
+            if n is not None and after[i][n:].rstrip() == cmd.rstrip():
+                return after[i + 1:]
         raise AssertionError('command line not found:\n' + '\n'.join(after))
 
     def save_png(self, path):

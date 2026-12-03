@@ -19,8 +19,9 @@ shell_main:
         lda #0
         sta LASTLINE
         jsr autorun
-@loop:  PRINT "> "
-        jsr readline
+@loop:  jsr shell_prompt        ; v1.7: PRINT "> " (nav.s prints C:\X>
+        .byte "> ", 0           ; and skips this)
+        jsr shell_readline      ; v1.7: jsr readline
         lda linebuf             ; "!" repeats the previous command
         cmp #'!'
         bne @save
@@ -202,7 +203,7 @@ execute:
         jsr get_word
         bcc :+
         rts
-:       jsr find_cmd
+:       jsr find_cmd2           ; v1.7: jsr find_cmd (nav.s)
         bcs @unknown
         lda cmd_hi,x
         pha

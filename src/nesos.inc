@@ -231,6 +231,11 @@ nesp_crc_hi    = $76
 nesp_crc_lo    = $77
 nesp_status    = $78
 nesp_attention = $79
+line_lim       = $7A            ; readline's limit (shell: what fits after the prompt)
+
+; ---- directories (nav.s): spare WRAM after the nesp32 link's ---------------
+NAV        = NESP_WRAM + $70    ; $65B0-$65DF
+nav_cwd    = NAV + 0            ; 0 C:\, 1 SYSTEM, 2 BIN, 3 APPS, 4 DIAG
 
 ; $80-$FF  BASIC interpreter (basic.s)
 bp        = $80                 ; 16 bit, text pointer

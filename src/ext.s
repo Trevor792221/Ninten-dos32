@@ -30,6 +30,10 @@ reset_line:
         rts
 
 kbd_init_net:
+        lda #LINE_MAX           ; readline's limit
+        sta line_lim
+        lda #0                  ; the shell starts in C:\
+        sta nav_cwd
         jsr kbd_init
         jmp net_init
 

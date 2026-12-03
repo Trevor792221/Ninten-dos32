@@ -58,7 +58,7 @@ class Boot(unittest.TestCase):
         self.assertEqual(term[0], 'NINTEN-DOS 32 for the NES.')
         self.assertEqual(term[1], 'self test ok: CPU 2A03 RAM 10K')
         self.assertIn('disk formatted', term)
-        self.assertTrue(any(l.startswith('>') for l in term))
+        self.assertTrue(any(l.startswith('C:\\>') for l in term))
         self.assertIn('A:key B:del START:ret SEL:aA', s.row(28))
         self.assertEqual(s.nes[0x21], 0, 'NTSC detected')
         self.assertEqual(s.nes[0x20], 60)
@@ -174,7 +174,7 @@ class Shell(unittest.TestCase):
         self.assertEqual(self.s.nes[buf + 1], 0x30)
 
     def test_ver_uptime(self):
-        self.assertEqual(self.s.run('ver')[:3], ['NINTEN-DOS 32 beta 2', 'nesp32 not found',
+        self.assertEqual(self.s.run('ver')[:3], ['NINTEN-DOS 32 beta 3', 'nesp32 not found',
                                                 'cpu 2A03 @ NTSC 60Hz'])
         self.assertTrue(self.s.run('up')[0].startswith('up 0:'))
 
@@ -202,8 +202,8 @@ class FamicomKeyboard(unittest.TestCase):
         typed('echo Typed on HVC-007\r')
         s.settle()
         term = s.terminal()
-        self.assertIn('> echo Typed on HVC-007', term)
-        self.assertEqual(term[term.index('> echo Typed on HVC-007') + 1], 'Typed on HVC-007')
+        self.assertIn('C:\\>echo Typed on HVC-007', term)
+        self.assertEqual(term[term.index('C:\\>echo Typed on HVC-007') + 1], 'Typed on HVC-007')
         typed('calc 6*7xx\x08\x08\r')
         s.settle()
         self.assertIn('= 42', s.terminal())
@@ -287,7 +287,7 @@ class Files(unittest.TestCase):
         self.assertEqual(s.run('cat k')[0], 'keep me')
         s.enter('reboot', settle=10)
         s.wait_boot()
-        self.assertEqual(s.terminal()[3], '>')
+        self.assertEqual(s.terminal()[3], 'C:\\>')
         self.assertEqual(s.run('cat k')[0], 'keep me')
         self.assertEqual(s.run('format yes')[0], 'disk formatted')
         self.assertEqual(s.run('cat k')[0], 'k: no such file')
@@ -455,7 +455,7 @@ class Basic(unittest.TestCase):
         self.assertEqual(s.run('load nope', fast=True)[0], '?file not found')
         s.run('bye', fast=True)
         self.assertEqual(s.run('cat count', fast=True)[0], '10 for i=1 to 3')
-        self.assertEqual(s.run('basic count', fast=True)[:2], ['123', '>'])
+        self.assertEqual(s.run('basic count', fast=True)[:2], ['123', 'C:\\>'])
 
     def test_out_of_memory(self):
         s = self.basic()
@@ -483,12 +483,12 @@ class DataRecorder(unittest.TestCase):
         s.press(NES_INPUT_B)
         s.settle(60)
         term = s.terminal()
-        self.assertEqual(term[term.index('> tload') + 1:term.index('> tload') + 3],
+        self.assertEqual(term[term.index('C:\\>tload') + 1:term.index('C:\\>tload') + 3],
                          ['press PLAY  (B cancels)', 'cancelled'])
-        self.assertEqual([l for l in term if l][-1], '>', 'B is not also a backspace')
+        self.assertEqual([l for l in term if l][-1], 'C:\\>', 'B is not also a backspace')
         s.step(70)
         self.assertNotEqual(s.row(1)[22:30], clock, 'clock runs again')
-        self.assertEqual(s.run('ver', fast=True)[0], 'NINTEN-DOS 32 beta 2')
+        self.assertEqual(s.run('ver', fast=True)[0], 'NINTEN-DOS 32 beta 3')
 
     def test_basic_csave_cload(self):
         s = Sim()

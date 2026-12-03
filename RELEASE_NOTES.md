@@ -1,3 +1,59 @@
+## Ninten-dos 32 beta 3
+
+### New: folders, as in cmd
+
+* **The prompt shows where you are:** `C:\>`, `C:\SYSTEM>`.
+* **`cd`** works the way it does in cmd: `cd system`, `cd ..`, `cd \`, `cd\bin`,
+  `cd C:\APPS`. On its own, `cd` prints where you are.
+* **`dir`** lists a folder, cmd style, with sizes and the free space
+  (`dir /w` puts two to a line). **`tree`** shows the folders (`tree /f`: and
+  their files).
+* **What makes up the OS:**
+
+  | Folder | What's in it |
+  |---|---|
+  | `C:\` | the four folders, and your own files (the battery-RAM disk) |
+  | `C:\SYSTEM` | KERNEL.SYS, POST.SYS, BOOT.SYS, BIOS.SYS, VIDEO.SYS, CONSOLE.SYS, KEYBOARD.SYS, FAMIKEY.SYS, NESP32.SYS, FS.SYS, TAPE.SYS, SHELL.SYS, CLOCK.SYS, FONT.CHR, STRINGS.DAT |
+  | `C:\BIN` | every shell command as a .COM file (46) |
+  | `C:\APPS` | BASIC.EXE, SPIN.PRG, COUNT.PRG, TUNE.PRG, BALL.PRG |
+  | `C:\DIAG` | NESDIAG.NES |
+
+  Each size is the number of ROM bytes that part really takes, counted from
+  the build (KERNEL.SYS is 2,218 bytes and SHELL.SYS 10,219, for example).
+  `type kernel.sys` says what a part does; `type ls.com` shows the command's
+  help. Typing a program's name in `C:\APPS` runs it, and `nesdiag` in
+  `C:\DIAG` starts NES-Diag.
+* The folders are read-only. Commands that use your files (`new`, `edit`,
+  `rm`, `cp`, `mv`, `wc`, `grep`, `format`, `sh`, `tsave`, `tload`,
+  `echo ... > FILE`, `basic FILE`) work in `C:\` only, and elsewhere they say
+  `access denied`. `ls` in `C:\` is still v1.7's listing; `dir` is the new
+  one everywhere.
+* `help` lists `cd dir tree date`, and `help cd` (or `tree`, `date`, `dir`)
+  explains each.
+
+### Changed
+
+* A command line now stops where the screen does, so it never wraps under a
+  longer prompt.
+
+### Download
+
+| File | What it is |
+|------|------------|
+| **`ninten-dos32.nes`** | The ROM. Mapper 1 (MMC1 / SNROM), 128 KB PRG, 8 KB CHR-RAM, 8 KB battery PRG-RAM. |
+
+| | |
+|---|---|
+| Size | 131,088 bytes |
+| CRC32 | `E6BD246B` |
+| SHA-1 | `5059bb905d17e4b8da1ba1973b1c52c68850d2b7` |
+
+v1.7's code is still at its v1.7 addresses. The folders add 6 same-size
+patches (the prompt, the command lookup, readline's limit and help): 22 in
+all, listed by `tools/check_v17.py`.
+
+---
+
 ## Ninten-dos 32 beta 2
 
 ### Fixed

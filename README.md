@@ -31,6 +31,28 @@ it has been tried on a real console.
   Southern-hemisphere rules aren't built in: use `on` and `off` by season.
 * **`date`** prints the day, the date, the time, the zone and what the nesp32
   link is doing. The date is known only once a nesp32 has set the clock.
+* **Folders, as in cmd.** The prompt shows where you are (`C:\>`,
+  `C:\SYSTEM>`). `cd` moves between folders (`cd system`, `cd ..`, `cd \`,
+  `cd\bin`, `cd C:\APPS`), `dir` lists one (`dir /w`: wide) and `tree` shows
+  them (`tree /f`: with their files).
+
+  ```
+  C:\            the folders, and your own files (the battery-RAM disk)
+  C:\SYSTEM      the parts of the OS: KERNEL.SYS, NESP32.SYS, FONT.CHR...
+  C:\BIN         the shell's commands, one .COM each
+  C:\APPS        BASIC.EXE and the programs (COUNT.PRG, BALL.PRG...)
+  C:\DIAG        NESDIAG.NES
+  ```
+
+  The folders are read-only views of the ROM. A file's size is the number of
+  ROM bytes that part of the OS takes, counted from the build's debug
+  information (`tools/gen_sizes.py`; the build runs twice to put the sizes
+  in). `type` tells you what a file is, and `type ls.com` in `C:\BIN` gives
+  the command's help. In `C:\APPS` a program runs when you type its name,
+  and in `C:\DIAG` `nesdiag` starts NES-Diag. Commands that read or write
+  your files (`new`, `edit`, `rm`, `cp`, `echo ... > FILE` and so on) work in
+  `C:\` only. Elsewhere they say `access denied`. The other commands work
+  anywhere.
 * **The system tasks can't be killed.** `kill` takes tasks 3-5 only; for
   0 (idle), 1 (shell) and 2 (the status-bar clock) it says so and does
   nothing.
@@ -62,8 +84,11 @@ keyboard still work.
   booted it. So Ninten-dos 32 changes v1.7's code only with same-size patches
   (a `jsr` in place of a `jsr`, and so on) and puts its own code after it.
   Banks 0-5 and the reset stubs are v1.7's byte for byte.
-  `tools/check_v17.py` lists every patched byte (16 runs, each marked
+  `tools/check_v17.py` lists every patched byte (22 runs, each marked
   `v1.7:` in the source), and `make test` runs it.
+* **Room left.** Banks 6 and 7 are nearly full: about 200 bytes are free
+  in bank 6 and about 1,100 in bank 7. Banks 3-5 (48 KB) are empty, but code
+  there would need bank switching, so bigger features will need that first.
 * **Exchanges happen inside the NMI.** NESOS switches tasks in its NMI, so
   the link can't be used from a task (an NMI in the middle of a byte would
   ruin it). At most one exchange is made per frame, after the NMI's other

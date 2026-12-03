@@ -329,24 +329,6 @@ dstn_eu:  .byte "EU rule", 0
 dst_lo:  .lobytes dstn_off, dstn_on, dstn_us, dstn_eu
 dst_hi:  .hibytes dstn_off, dstn_on, dstn_us, dstn_eu
 
-; ---- commands added after v1.7's table --------------------------------------
-; The shell's unknown-command path calls this, with the "unknown command: "
-; message inline after the jsr.  A command of ours runs and returns to the
-; shell; anything else goes on to v1.7's message.
-ext_command:
-        ldx #0
-@cmp:   lda wordbuf,x
-        cmp ext_date,x
-        bne @not
-        inx
-        cpx #5
-        bne @cmp
-        pla                     ; drop the return into the unknown path
-        pla
-        jmp cmd_date
-@not:   jmp print_inline
-ext_date: .byte "date", 0
-
 ; date: the date, the time and where they came from
 cmd_date:
         lda net_known
@@ -399,7 +381,7 @@ wday_hi: .hibytes wd_sun, wd_mon, wd_tue, wd_wed, wd_thu, wd_fri, wd_sat
 ; ver: Ninten-dos 32's banner in place of v1.7's, which follows the jsr
 ; and is skipped
 ver_banner:
-        PRINT {"NINTEN-DOS 32 beta 2", KEY_NL, "nesp32 "}
+        PRINT {"NINTEN-DOS 32 beta 3", KEY_NL, "nesp32 "}
         jsr print_net_state
         PRINT {KEY_NL, "cpu "}
         pla                     ; past v1.7's inline string

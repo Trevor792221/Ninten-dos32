@@ -24,3 +24,4 @@
         .include "ext.s"
         .include "nesp.s"
         .include "bios2.s"
+        .include "nav.s"

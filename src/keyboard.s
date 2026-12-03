@@ -192,7 +192,7 @@ readline:
         cmp #KEY_BS
         beq @bs
         ldx line_len
-        cpx #LINE_MAX
+        cpx line_lim            ; v1.7: #LINE_MAX (the shell's is shorter)
         bcs @k
         sta linebuf,x
         inc line_len
