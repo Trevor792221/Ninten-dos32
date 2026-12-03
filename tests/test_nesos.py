@@ -8,6 +8,8 @@ import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from harness import Sim, ROM, ROOT  # noqa: E402
+
+VERSION = 'NINTEN-DOS 32 beta build %d' % int(open(os.path.join(ROOT, 'BUILD')).read())
 from cynes import NES, NES_INPUT_A, NES_INPUT_B, NES_INPUT_SELECT  # noqa: E402
 from cynes import NES_INPUT_START, NES_INPUT_DOWN, NES_INPUT_LEFT, NES_INPUT_RIGHT  # noqa: E402
 
@@ -174,7 +176,7 @@ class Shell(unittest.TestCase):
         self.assertEqual(self.s.nes[buf + 1], 0x30)
 
     def test_ver_uptime(self):
-        self.assertEqual(self.s.run('ver')[:3], ['NINTEN-DOS 32 beta 3', 'nesp32 not found',
+        self.assertEqual(self.s.run('ver')[:3], [VERSION, 'nesp32 not found',
                                                 'cpu 2A03 @ NTSC 60Hz'])
         self.assertTrue(self.s.run('up')[0].startswith('up 0:'))
 
@@ -488,7 +490,7 @@ class DataRecorder(unittest.TestCase):
         self.assertEqual([l for l in term if l][-1], 'C:\\>', 'B is not also a backspace')
         s.step(70)
         self.assertNotEqual(s.row(1)[22:30], clock, 'clock runs again')
-        self.assertEqual(s.run('ver', fast=True)[0], 'NINTEN-DOS 32 beta 3')
+        self.assertEqual(s.run('ver', fast=True)[0], VERSION)
 
     def test_basic_csave_cload(self):
         s = Sim()

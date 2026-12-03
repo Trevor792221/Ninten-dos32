@@ -381,7 +381,7 @@ wday_hi: .hibytes wd_sun, wd_mon, wd_tue, wd_wed, wd_thu, wd_fri, wd_sat
 ; ver: Ninten-dos 32's banner in place of v1.7's, which follows the jsr
 ; and is skipped
 ver_banner:
-        PRINT {"NINTEN-DOS 32 beta 3", KEY_NL, "nesp32 "}
+        PRINT {.sprintf("NINTEN-DOS 32 beta build %d", BUILD), KEY_NL, "nesp32 "}
         jsr print_net_state
         PRINT {KEY_NL, "cpu "}
         pla                     ; past v1.7's inline string

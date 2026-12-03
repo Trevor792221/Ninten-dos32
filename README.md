@@ -1,9 +1,17 @@
 # Ninten-dos 32
 
-[![Download the latest beta build](https://img.shields.io/badge/Download-Beta%20build%20(.nes)-f0a020?style=for-the-badge&logo=github)](https://github.com/Trevor792221/Ninten-dos32/raw/beta/ninten-dos32.nes)
+[![Download beta build 10](https://img.shields.io/badge/Download-Beta%20build%2010%20(.nes)-f0a020?style=for-the-badge&logo=github)](https://github.com/Trevor792221/Ninten-dos32/raw/beta/ninten-dos32-build10.nes)
 
-The button always gets the newest beta build from the `beta` branch. What
-changed in it is in [`RELEASE_NOTES.md`](RELEASE_NOTES.md).
+The button gets the newest beta build from the `beta` branch. What changed
+in it is in [`RELEASE_NOTES.md`](RELEASE_NOTES.md).
+
+**Build numbers.** Every beta build has a number, one more than the build
+before. It's in the ROM's file name (`ninten-dos32-build10.nes`) and in what
+`ver` prints (`NINTEN-DOS 32 beta build 10`). The number is kept in the
+`BUILD` file. For a new beta build: add 1 to `BUILD`, run `make test`, then
+`make dist`. `make dist` puts the ROM in place of the last one and prints its
+CRC32 and SHA-1 for the release notes. Then update the button above, and
+commit. Older builds are in the `beta` branch's history.
 
 Ninten-dos 32 is [NESOS](https://github.com/Trevor792221/NESOS) v1.7, a small
 preemptive multitasking operating system for the NES / Famicom, made to work
@@ -12,7 +20,7 @@ The nesp32 is an ESP32 on Wi-Fi that answers the console over a serial line,
 and Ninten-dos 32 uses it to keep its clock right.
 
 **Status: beta.** Builds go on the `beta` branch, with the ROM as
-[`ninten-dos32.nes`](ninten-dos32.nes) and what changed in
+[`ninten-dos32-build10.nes`](ninten-dos32-build10.nes) and what changed in
 [`RELEASE_NOTES.md`](RELEASE_NOTES.md). Nothing is released as stable until
 it has been tried on a real console.
 

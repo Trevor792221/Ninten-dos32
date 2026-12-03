@@ -1,4 +1,7 @@
-## Ninten-dos 32 beta 3
+## Ninten-dos 32 build 10 (beta 3)
+
+From this build on, every beta build has a number in its file name and in
+`ver` (`NINTEN-DOS 32 beta build 10`), one more for each new build.
 
 ### New: folders, as in cmd
 
@@ -40,13 +43,13 @@
 
 | File | What it is |
 |------|------------|
-| **`ninten-dos32.nes`** | The ROM. Mapper 1 (MMC1 / SNROM), 128 KB PRG, 8 KB CHR-RAM, 8 KB battery PRG-RAM. |
+| **`ninten-dos32-build10.nes`** | The ROM. Mapper 1 (MMC1 / SNROM), 128 KB PRG, 8 KB CHR-RAM, 8 KB battery PRG-RAM. |
 
 | | |
 |---|---|
 | Size | 131,088 bytes |
-| CRC32 | `E6BD246B` |
-| SHA-1 | `5059bb905d17e4b8da1ba1973b1c52c68850d2b7` |
+| CRC32 | `7779773C` |
+| SHA-1 | `662c3d2e3597d5c3f8522afcd8fdcef42534665c` |
 
 v1.7's code is still at its v1.7 addresses. The folders add 6 same-size
 patches (the prompt, the command lookup, readline's limit and help): 22 in

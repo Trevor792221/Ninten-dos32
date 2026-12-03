@@ -20,7 +20,11 @@ build/link.inc: tools/gen_link.py
 	@mkdir -p build
 	$(PYTHON) $< $@
 
-DEPS    = $(SRCS) src/nesp/nesp.inc src/nesp/nesp_proto.inc build/link.inc build/font.chr build/diag.inc diag/nesdiag.nes
+# The beta build number: one more for every beta build (see README)
+BUILD   := $(shell cat BUILD)
+DIST    := ninten-dos32-build$(BUILD).nes
+
+DEPS    = BUILD $(SRCS) src/nesp/nesp.inc src/nesp/nesp_proto.inc build/link.inc build/font.chr build/diag.inc diag/nesdiag.nes
 
 # Two passes: the sizes C:\SYSTEM shows are counted from the first build
 # (every size 0), and are .word data, so the second build has the same
@@ -30,7 +34,7 @@ build/p1/sizes.inc: tools/gen_sizes.py
 	$(PYTHON) $< --zero $@
 
 build/p1/main.o: $(DEPS) build/p1/sizes.inc
-	$(AS) -I src -I src/nesp -I build/p1 -I build -I . -g -o $@ src/main.s
+	$(AS) -D BUILD=$(BUILD) -I src -I src/nesp -I build/p1 -I build -I . -g -o $@ src/main.s
 
 build/p1/nesos.nes: build/p1/main.o cfg/nesos.cfg
 	$(LD) -C cfg/nesos.cfg -o $@ --dbgfile build/p1/nesos.dbg -Ln build/p1/nesos.lbl build/p1/main.o
@@ -40,7 +44,7 @@ build/p2/sizes.inc: build/p1/nesos.nes tools/gen_sizes.py
 	$(PYTHON) tools/gen_sizes.py build/p1/nesos.dbg build/p1/nesos.lbl $@
 
 build/main.o: $(DEPS) build/p2/sizes.inc
-	$(AS) -I src -I src/nesp -I build/p2 -I build -I . -g -o $@ src/main.s -l build/nesos.lst
+	$(AS) -D BUILD=$(BUILD) -I src -I src/nesp -I build/p2 -I build -I . -g -o $@ src/main.s -l build/nesos.lst
 
 $(ROM): build/main.o cfg/nesos.cfg
 	$(LD) -C cfg/nesos.cfg -o $@ --dbgfile build/nesos.dbg -m build/nesos.map -Ln build/nesos.lbl build/main.o
@@ -56,4 +60,11 @@ test: $(ROM)
 clean:
 	rm -rf build
 
-.PHONY: all test clean
+.PHONY: all test clean dist
+
+# The ROM as it goes on the beta branch: ninten-dos32-buildN.nes, in place of
+# the build before it
+dist: $(ROM)
+	rm -f ninten-dos32-build*.nes ninten-dos32.nes
+	cp $(ROM) $(DIST)
+	@$(PYTHON) -c "import zlib,hashlib,sys; d=open(sys.argv[1],'rb').read(); print(sys.argv[1], len(d), 'CRC32 %08X' % zlib.crc32(d), 'SHA-1', hashlib.sha1(d).hexdigest())" $(DIST)
