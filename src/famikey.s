@@ -35,6 +35,7 @@ kbd_delay:
 ; runs it, so it must be in this bank).
 famikey_hole:
         .include "fetch_b.s"
+        .include "mailbox.s"
         .res 260 - (* - famikey_hole), $FF
 .assert * - famikey_hole = 260, error, "the hole is v1.7's size"
 

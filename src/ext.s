@@ -30,6 +30,15 @@ reset_line:
         rts
 
 kbd_init_net:
+        lda #NESOS_BANK         ; every task in bank 6 (banks.s)
+        sta prg_now
+        ldx #MAX_TASKS-1
+:       sta task_bank,x
+        dex
+        bpl :-
+        lda #0                  ; the nesp32 mailbox empty
+        sta mb_state
+        sta net_cfg
         lda #LINE_MAX           ; readline's limit
         sta line_lim
         lda #0                  ; the shell starts in C:\

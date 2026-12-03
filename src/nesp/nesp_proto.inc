@@ -23,6 +23,10 @@ NESP_ST_BUSY        = $83
 NESP_ST_INACTIVE    = $84
 NESP_ST_VERSION     = $88
 
+; services Ninten-dos 32 asks for
+NESP_SVC_NET        = $01
+NESP_SVC_KBD        = $06
+
 ; SYS
 NESP_SVC_SYS        = $00
 NESP_SYS_HELLO      = $00

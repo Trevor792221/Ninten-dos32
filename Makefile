@@ -41,7 +41,8 @@ build/p1/main.o: $(DEPS) build/p1/romfiles.inc
 	$(AS) -D BUILD=$(BUILD) -I src -I src/nesp -I build/p1 -I build -I . -g -o $@ src/main.s
 
 build/p1/nesos.nes: build/p1/main.o cfg/nesos.cfg
-	$(LD) -C cfg/nesos.cfg -o $@ --dbgfile build/p1/nesos.dbg -Ln build/p1/nesos.lbl build/p1/main.o
+	$(LD) -C cfg/nesos.cfg -o $@ --dbgfile build/p1/nesos.dbg -Ln build/p1/nesos.lbl -m build/p1/nesos.map build/p1/main.o
+	$(PYTHON) tools/dupbank.py $@ build/p1/nesos.map
 
 build/p2/romfiles.inc: build/p1/nesos.nes tools/gen_romfiles.py
 	@mkdir -p build/p2
@@ -52,6 +53,7 @@ build/main.o: $(DEPS) build/p2/romfiles.inc
 
 $(ROM): build/main.o cfg/nesos.cfg
 	$(LD) -C cfg/nesos.cfg -o $@ --dbgfile build/nesos.dbg -m build/nesos.map -Ln build/nesos.lbl build/main.o
+	$(PYTHON) tools/dupbank.py $@ build/nesos.map
 
 test: $(ROM)
 	$(PYTHON) tools/check_v17.py $(ROM) tests/ref/nesos-v1.7.nes
@@ -59,6 +61,7 @@ test: $(ROM)
 	$(PYTHON) tests/nav_test.py
 	$(PYTHON) tests/prog_test.py
 	$(PYTHON) tests/nesp_test.py
+	$(PYTHON) tests/setup_test.py
 	$(PYTHON) tests/famikey_test.py
 	$(PYTHON) tests/test_nesos.py
 

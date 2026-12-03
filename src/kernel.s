@@ -402,7 +402,7 @@ task_switch:
         bne @ld
 
 @same:  ldx cur_task
-        lda task_sp,x
+        jsr sw_bank             ; v1.7: lda task_sp,x (and the task's bank)
         tax
         txs
         dec in_kernel

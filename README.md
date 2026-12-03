@@ -1,13 +1,13 @@
 # Ninten-dos 32
 
-[![Download beta build 12](https://img.shields.io/badge/Download-Beta%20build%2012%20(.nes)-f0a020?style=for-the-badge&logo=github)](https://github.com/Trevor792221/Ninten-dos32/raw/beta/ninten-dos32-build12.nes)
+[![Download beta build 13](https://img.shields.io/badge/Download-Beta%20build%2013%20(.nes)-f0a020?style=for-the-badge&logo=github)](https://github.com/Trevor792221/Ninten-dos32/raw/beta/ninten-dos32-build13.nes)
 
 The button gets the newest beta build from the `beta` branch. What changed
 in it is in [`RELEASE_NOTES.md`](RELEASE_NOTES.md).
 
 **Build numbers.** Every beta build has a number, one more than the build
-before. It's in the ROM's file name (`ninten-dos32-build12.nes`) and in what
-`ver` prints (`NINTEN-DOS 32 beta build 12`). The number is kept in the
+before. It's in the ROM's file name (`ninten-dos32-build13.nes`) and in what
+`ver` prints (`NINTEN-DOS 32 beta build 13`). The number is kept in the
 `BUILD` file. For a new beta build: add 1 to `BUILD`, run `make test`, then
 `make dist`. `make dist` puts the ROM in place of the last one and prints its
 CRC32 and SHA-1 for the release notes. Then update the button above, and
@@ -20,12 +20,27 @@ The nesp32 is an ESP32 on Wi-Fi that answers the console over a serial line,
 and Ninten-dos 32 uses it to keep its clock right.
 
 **Status: beta.** Builds go on the `beta` branch, with the ROM as
-[`ninten-dos32-build12.nes`](ninten-dos32-build12.nes) and what changed in
+[`ninten-dos32-build13.nes`](ninten-dos32-build13.nes) and what changed in
 [`RELEASE_NOTES.md`](RELEASE_NOTES.md). Nothing is released as stable until
 it has been tried on a real console.
 
 ## What's new over NESOS v1.7
 
+* **`nesp32`: set up the nesp32 from the console.** No other ROM is needed
+  to put the nesp32 on Wi-Fi or to pair a Bluetooth keyboard with it. The
+  `nesp32` command opens a setup screen that shows the Wi-Fi state (the
+  network, its address and signal) and the keyboard's. From it you can:
+  * **join a network** from a scan (`*` marks one with a password), or
+    **by its name** for a hidden one. The password is typed on the
+    on-screen keyboard, in pieces if it's longer than a line: an empty line
+    ends it. It goes to the nesp32 and is wiped from the console's RAM
+    straight after.
+  * **pair a keyboard:** put it in pairing mode, choose it from the list.
+  * **forget** the network or the keyboard.
+
+  The nesp32 keeps both over power-off. Bluetooth is on only while the setup
+  screen is open (the nesp32's hello asks for its keyboard service only
+  then). Up and down choose, A does it, B leaves.
 * **Programs load from the disk.** Programs are now files on the disk in NXE
   format (Ninten-dos eXecutable), not code built into the ROM. Type a
   program's name, or `run NAME`, to start it. `run` on its own lists the
@@ -117,9 +132,11 @@ it has been tried on a real console.
 
 ### Using it with a nesp32
 
-1. Set the nesp32 up as its own guide says: current firmware, and joined to
-   your Wi-Fi once with its Setup program. Ninten-dos 32 needs only the
-   firmware's built-in `SYS` service, so the stock firmware is enough.
+1. Put the nesp32's current firmware on it, as its own guide says. To join
+   it to your Wi-Fi, type `nesp32` at the prompt and choose `join a
+   network` (or use nesp32's own Setup ROM). The clock needs only the
+   firmware's built-in `SYS` service; `install` uses `HTTP`, and the setup
+   screen `NET` and `KBD`, all in the stock firmware.
 2. Plug its hat into **controller port 2**, switch the nesp32 on, and power on
    the console. The nesp32's screen shows `ND32` once Ninten-dos 32 has said
    hello.
@@ -146,7 +163,7 @@ py65.
   few bytes and stopped booting on a real console, though every emulator
   booted it. So Ninten-dos 32 changes v1.7's code only with same-size patches
   (a `jsr` in place of a `jsr`, and so on) and puts its own code after it.
-  Banks 0-4 and the reset stubs are v1.7's byte for byte.
+  Banks 0-3 and the reset stubs are v1.7's byte for byte.
   `tools/check_v17.py` lists every patched byte (22 runs, each marked
   `v1.7:` in the source), and `make test` runs it.
 * **Bank 5 holds data, read through a bank switch.** Banks 6 and 7 are
@@ -157,13 +174,28 @@ py65.
   copies up to 32 bytes and switches bank 6 back. The NMI reads bank 6's
   tables, so NMIs are off for that moment, a few hundred cycles at most. An
   NMI due meanwhile comes as soon as they're on again, still inside the
-  vblank. Code can't go in bank 5 this way, only data. Banks 3 and 4 are
-  still empty.
+  vblank. Code can't go in bank 5 this way, only data. Bank 3 is still
+  empty.
+* **Bank 4 holds code that runs in its task's own bank.** Each task now has
+  a bank at `$8000`, kept in `task_bank` and put back by the task switch
+  (`banks.s`, a same-size patch in v1.7's `task_switch`). `call_far` maps a
+  bank in for the task that calls it, runs a routine there and maps the
+  task's own bank back. Every other task, and the NMI, still see bank 6's
+  tables, because bank 4 starts with a copy of bank 6's font and data
+  (`tools/dupbank.py`, after the link). So code in bank 4 can call bank 7's
+  routines, which read those tables, but none of bank 6's code. MMC1's
+  register is written a bit at a time, so each switch starts by resetting
+  it, and the bank is noted before it's written: a write that a task
+  switch cuts short is written again whole. The `nesp32` setup screen is
+  the first thing there. About 8 KB of bank 4 is free for more.
 * **Exchanges happen inside the NMI.** NESOS switches tasks in its NMI, so
   the link can't be used from a task (an NMI in the middle of a byte would
   ruin it). At most one exchange is made per frame, after the NMI's other
   work, with a receiver that has its own timeout (4.15 ms x 2). Usually
-  there's one exchange a minute. An exchange takes about 14,000 CPU cycles,
+  there's one exchange a minute. A task that needs one (the `nesp32` setup)
+  leaves its request in a mailbox (`mailbox.s`), and the NMI makes the
+  exchange and leaves the reply. A request that gets no reply is sent again
+  with the library's `nesp_again`, so the nesp32 never does it twice. An exchange takes about 14,000 CPU cycles,
   and a missing nesp32 about 19,000, leaving room in the 29,780-cycle frame.
   The local time is worked out in the next NMI (up to about 14,500 cycles).
 * **OUT0 rests high.** `$4016` bit 0 is the controllers' latch, the Family
@@ -506,7 +538,8 @@ Files
 
 Tasks and scripts
   ps                   list tasks and their state
-  run PROG             start a background program: spin count tune ball
+  run [NAME] | NAME    start a program from the disk (run alone: list them)
+  install NAME [URL]   download a program with the nesp32 and save it
   kill N               stop task N (2-5)
   sh FILE              run each line of FILE as a command
   wait N               pause N seconds (useful in scripts)
@@ -529,8 +562,14 @@ System
   cls                  clear the terminal
   reboot               warm restart (files are kept)
   diag                 restart into the NES-Diag hardware test (RESET returns)
-  guess                guess-the-number game
+  date                 the date, time, zone and the nesp32 link's state
+  nesp32               set up the nesp32: Wi-Fi and a Bluetooth keyboard
   !                    repeat the previous command
+
+Folders
+  cd [PATH]            change folder: cd system, cd .., cd \, cd\bin
+  tree [/f]            show the folders (/f: and their files)
+  view FILE | ADDRESS  the ROM as hex or 6502: view kernel.sys, view 7:C000
 
 BASIC
   basic                start the BASIC prompt ( ] )
@@ -694,13 +733,15 @@ tests/            emulator-driven end-to-end tests + hardware checks
 | `$0400-$07FF` | 1 KB file/editor buffer (BASIC: program text, then GOSUB and FOR stacks from `$07A0`) |
 | `$6000-$63BF` | nametable shadow (32×30) |
 | `$63C0-$63EB` | Family BASIC keyboard scan buffers and character queue |
+| `$63EC-$63FF` | far.s's count, each task's bank (`task_bank`), the nesp32 mailbox |
 | `$6400-$7DFF` | NOSFS: header (two reserved bytes hold the BIOS settings), 16-entry directory, 48-entry FAT, 48 × 128-byte blocks |
 | `$7E00-$7FFF` | running script (448 B), grep pattern, previous command line |
 | `$8000-$BFFF` | PRG bank 6: font, data, shell |
 | `$C000-$FFFF` | PRG bank 7: kernel, BASIC |
 
 PRG banks 0-1 hold NES-Diag's 32 KB of code and bank 2 its 8 KB of CHR.
-Banks 3-5 are empty.
+Bank 3 is empty, bank 4 holds code run in a task's own bank (the `nesp32`
+setup), and bank 5 holds text and tables.
 
 ### Tasks and context switching
 

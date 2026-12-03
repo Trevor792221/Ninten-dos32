@@ -1,3 +1,70 @@
+## Ninten-dos 32 build 13
+
+### New: `nesp32`, the nesp32's setup on the console
+
+* **Wi-Fi and a Bluetooth keyboard, with no other ROM.** `nesp32` opens a
+  setup screen with the Wi-Fi state (the network, its address and signal)
+  and the keyboard's, and a menu:
+  * **join a network:** the nesp32 scans, you choose one (`*` has a
+    password) and type its password on the on-screen keyboard. A password
+    longer than a line goes in pieces; an empty line ends it. The screen
+    then follows the join until it's joined or says why it failed (`failed:
+    password`, `not found`).
+  * **join one by its name,** for a hidden network.
+  * **pair a keyboard:** put it in pairing mode, choose it from the list.
+  * **forget the network** and **forget the keyboard**, after `sure?`.
+
+  Up and down choose, A does it, B leaves. It uses the firmware's `NET` and
+  `KBD` services, as nesp32's own Setup ROM does. The nesp32 keeps the
+  network and the keyboard over power-off. Bluetooth is on only while the
+  screen is open: the hello asks for `KBD` only then.
+* The password is sent to the nesp32 in pieces of 24 bytes and wiped from
+  the console's RAM straight after.
+* A request with no reply is sent again with `nesp_again`, which the nesp32
+  answers without doing it twice.
+* `help nesp32` explains it, and `help` has a `setup:` line.
+
+### Changed
+
+* **Bank 4 holds code now.** Each task has its own bank at `$8000`, put back
+  by the task switch; `call_far` runs a routine in another bank for the task
+  that calls it. Bank 4 starts with a copy of bank 6's font and tables, so
+  the NMI and the other tasks run as before while one task is in bank 4.
+  The setup screen (2.8 KB) is there, and about 8 KB of bank 4 is free.
+  Every MMC1 switch now starts by resetting the mapper's shift register.
+* **The nesp32 mailbox:** a task leaves a request, the NMI makes the exchange
+  in its usual place and leaves the reply. Its worst frame is 13,185 cycles.
+* `NESP32.SYS` in `C:\SYSTEM` now includes the setup, in bank 4.
+* v1.7's code is still at its v1.7 addresses: `tools/check_v17.py` finds 75
+  patched runs (one of them the task switch's new `jsr sw_bank`, in place of
+  `lda task_sp,x`). Banks 0-3 are v1.7's byte for byte; bank 4 is no longer
+  empty.
+
+### Tested
+
+* `tests/setup_test.py` runs the setup screen with a model nesp32 that has
+  `NET` and `KBD`, written from nesp32's `docs/PROTOCOL.md`: joining from a
+  scan, a wrong password, an open network by name, a 27-character name with
+  a 63-character password in pieces, pairing a keyboard (after a `BUSY`),
+  forgetting and not forgetting, and no nesp32.
+* `tests/nav_test.py` opens it in the cynes emulator, on its MMC1, with no
+  nesp32, and checks the shell, the clock task and bank 6 are fine after.
+* Not yet tried on a real console or a real nesp32.
+
+### Download
+
+| File | What it is |
+|------|------------|
+| **`ninten-dos32-build13.nes`** | The ROM. Mapper 1 (MMC1 / SNROM), 128 KB PRG, 8 KB CHR-RAM, 8 KB battery PRG-RAM. |
+
+| | |
+|---|---|
+| Size | 131,088 bytes |
+| CRC32 | `D9E93192` |
+| SHA-1 | `11ea490b61fbbfe147081427be585b7c29e2098c` |
+
+---
+
 ## Ninten-dos 32 build 12
 
 ### New: programs load from the disk

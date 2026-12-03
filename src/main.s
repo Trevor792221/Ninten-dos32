@@ -29,3 +29,5 @@
         .include "fardata.s"
         .include "view.s"
         .include "prog.s"
+        .include "banks.s"
+        .include "setup.s"

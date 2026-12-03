@@ -229,6 +229,18 @@ ext_command:
         pla
         pla
         jmp cmd_view
+:       lda #<ext_nesp          ; nesp32: its setup (setup.s, in bank 4)
+        ldx #>ext_nesp
+        jsr word_is
+        bne :+
+        pla
+        pla
+        lda #<setup_main
+        sta cf_vec
+        lda #>setup_main
+        sta cf_vec+1
+        lda #4
+        jmp call_far
 :       lda wordbuf             ; cd, cd.., cd\SYSTEM
         cmp #'c'
         bne @apps
@@ -285,13 +297,15 @@ ext_tree:    .byte "tree", 0
 ext_cd:      .byte "cd", 0
 ext_nesdiag: .byte "nesdiag", 0
 ext_view:    .byte "view", 0
+ext_nesp:    .byte "nesp32", 0
 
 ; ---- help ---------------------------------------------------------------------
 ; v1.7's help list, and a line for ours
 help_all:
         jsr print_str
-        PRINT {"dirs:  cd dir tree view date", KEY_NL, "progs: run NAME  install NAME", KEY_NL}
-        rts
+        lda #<help_ext          ; in bank 5 (fardata.s)
+        ldx #>help_ext
+        jmp far_print_at
 
 ; help CMD: v1.7's lookup, then ours (and dir's new text)
 help_find:
@@ -324,16 +338,16 @@ help_find:
         pla
         jmp far_print_at
 @n:     inx
-        cpx #5
+        cpx #6
         bne @w
         sec
         rts
 
 ext_dir:  .byte "dir", 0
-ext_use_word_lo: .lobytes ext_cd, ext_tree, ext_date, ext_dir, ext_view
-ext_use_word_hi: .hibytes ext_cd, ext_tree, ext_date, ext_dir, ext_view
-ext_use_lo: .lobytes use_cd, use_tree, use_date, use_dir, use_view   ; fardata.s
-ext_use_hi: .hibytes use_cd, use_tree, use_date, use_dir, use_view
+ext_use_word_lo: .lobytes ext_cd, ext_tree, ext_date, ext_dir, ext_view, ext_nesp
+ext_use_word_hi: .hibytes ext_cd, ext_tree, ext_date, ext_dir, ext_view, ext_nesp
+ext_use_lo: .lobytes use_cd, use_tree, use_date, use_dir, use_view, use_nesp   ; fardata.s
+ext_use_hi: .hibytes use_cd, use_tree, use_date, use_dir, use_view, use_nesp
 
 ; ---- cd ------------------------------------------------------------------------
 ; cd [PATH], with PATH like cmd's: [C:][\]NAME, .., ., \  (one level deep)

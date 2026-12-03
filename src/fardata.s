@@ -67,7 +67,7 @@ ds_video:    .byte "the screen: rows and sprites", KEY_NL, 0
 ds_console:  .byte "the 30x18 terminal", KEY_NL, 0
 ds_keyboard: .byte "on-screen keyboard and the", KEY_NL, "line editor", KEY_NL, 0
 ds_famikey:  .byte "Family BASIC keyboard driver", KEY_NL, 0
-ds_nesp32:   .byte "the nesp32 link on port 2 and", KEY_NL, "the network clock", KEY_NL, 0
+ds_nesp32:   .byte "the nesp32 link on port 2,", KEY_NL, "the network clock and the", KEY_NL, "nesp32 setup", KEY_NL, 0
 ds_fs:       .byte "the disk: files kept in the", KEY_NL, "cartridge's battery RAM", KEY_NL, 0
 ds_tape:     .byte "Famicom Data Recorder", KEY_NL, 0
 ds_shell:    .byte "the command line, its", KEY_NL, "commands (C:\BIN) and folders", KEY_NL, 0
@@ -97,3 +97,8 @@ use_dir:  .byte "dir [/w]", KEY_NL, "list this folder (/w: wide)", KEY_NL, 0
 use_view: .byte "view FILE  or  view ADDRESS", KEY_NL, "show the ROM as hex or 6502", KEY_NL
           .byte "assembly: view kernel.sys,", KEY_NL, "view 7:C000, view $6000 (RAM)", KEY_NL
           .byte "A: hex/asm, U/D: a line,", KEY_NL, "L/R: a page, B: done", KEY_NL, 0
+help_ext: .byte "dirs:  cd dir tree view date", KEY_NL, "progs: run NAME  install NAME", KEY_NL
+          .byte "setup: nesp32 (wi-fi, keys)", KEY_NL, 0
+use_nesp: .byte "nesp32", KEY_NL, "set up the nesp32: join a", KEY_NL
+          .byte "wi-fi network, pair a", KEY_NL, "Bluetooth keyboard, or forget", KEY_NL
+          .byte "them. U/D, A: go, B: done", KEY_NL, 0

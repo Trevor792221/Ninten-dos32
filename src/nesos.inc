@@ -103,6 +103,19 @@ FILEMAX    = $0400
 KBD_CUR    = $63C0              ; 18 nibbles (9 rows x 2 columns), 1 = held
 KBD_PREV   = $63D2
 KBQ        = $63E4              ; 8-entry ASCII queue
+; $63EC-$63FF: Ninten-dos 32's
+task_bank  = $63EE              ; 6 bytes: each task's bank at $8000 (banks.s)
+MB         = $63F4              ; the nesp32 mailbox (mailbox.s)
+mb_state   = MB + 0             ; 0 idle, 1 to send, 3 again, 2 answered, $80 none
+mb_svc     = MB + 1
+mb_op      = MB + 2
+mb_len     = MB + 3             ; the request's payload
+mb_rlen    = MB + 4             ; the reply's
+mb_status  = MB + 5
+mb_tries   = MB + 6
+net_cfg    = MB + 7             ; 1: the hello asks for NET and KBD (setup)
+MB_REQ     = FILEBUF + $340     ; 32: the request's payload
+MB_REP     = FILEBUF + $360     ; 32: the reply's
 
 ; ---- nesp32 link (spare WRAM between the FAT and the file data) ------------
 ; $6540-$65FF is not part of the filesystem.  None of it needs to survive a
@@ -243,7 +256,9 @@ nesp_crc_lo    = $77
 nesp_status    = $78
 nesp_attention = $79
 line_lim       = $7A            ; readline's limit (shell: what fits after the prompt)
+prg_now        = $7B            ; the bank at $8000 now (banks.s)
 far_ptr        = $7C            ; 16 bit: far.s's address in another bank
+cf_vec         = $7E            ; 16 bit: call_far's routine (banks.s)
 far_n          = $63EC          ; far.s: bytes to copy
 far_x          = $63ED          ; far.s: far_print's place
 

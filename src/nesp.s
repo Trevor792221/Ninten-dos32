@@ -117,10 +117,17 @@ net_poll:
         sta net_conv
         jmp net_local
 :       lda f_state             ; a download under way goes first
-        beq @wait
+        beq :+
         cmp #F_DONE
-        bcs @wait
+        bcs :+
         jmp net_fetch
+:       lda mb_state            ; then a request from a task (mailbox.s):
+        lsr a                   ; 1 or 3
+        bcc @wait
+        lda net_state
+        cmp #NS_LINKED
+        bcc @wait
+        jmp net_mailbox
 @wait:  lda net_wait            ; count down to the next exchange
         bne @dec
         lda net_wait+1
@@ -136,7 +143,14 @@ net_poll:
         lda #NESP_SVC_HTTP      ; SYS HELLO, with HTTP for "install"
         sta nesp_request + NESP_HELLO_FIXED
         ldy #1
-        jsr nesp_hello
+        lda net_cfg             ; and NET and KBD while "nesp32" sets it up
+        beq :+
+        lda #NESP_SVC_NET
+        sta nesp_request + NESP_HELLO_FIXED + 1
+        lda #NESP_SVC_KBD
+        sta nesp_request + NESP_HELLO_FIXED + 2
+        ldy #3
+:       jsr nesp_hello
         bcs @miss
         lda #0
         sta net_miss

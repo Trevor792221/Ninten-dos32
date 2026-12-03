@@ -35,16 +35,17 @@ far_read:
         and #$3F
         ora #$80
         sta far_ptr+1
-        cpx #NESOS_BANK
+        cpx prg_now             ; the bank that is in already
         beq @near
         lda ppu_ctrl            ; NMI off
         and #$7F
         sta PPUCTRL
         txa
-        MMC1_WRITE MMC1_PRG
+        jsr mmc1_prg
         jsr @copy
-        lda #NESOS_BANK
-        MMC1_WRITE MMC1_PRG
+        ldx cur_task            ; the task's own bank back (banks.s)
+        lda task_bank,x
+        jsr mmc1_prg
         lda ppu_ctrl            ; NMI on (at once, if a vblank began)
         sta PPUCTRL
         rts

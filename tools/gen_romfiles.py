@@ -26,7 +26,7 @@ import sys
 
 # OS file -> source files whose code it is
 FILES = {
-    'KERNEL':   ['src/kernel.s', 'src/ext.s', 'src/main.s', 'src/nesos.inc'],
+    'KERNEL':   ['src/kernel.s', 'src/ext.s', 'src/banks.s', 'src/main.s', 'src/nesos.inc'],
     'POST':     ['src/post.s'],
     'BOOT':     ['src/boot.s'],
     'BIOS':     ['src/bios.s', 'src/bios2.s'],
@@ -35,7 +35,8 @@ FILES = {
     'KEYBOARD': ['src/keyboard.s'],
     'FAMIKEY':  ['src/famikey.s'],
     'NESP32':   ['src/nesp.s', 'src/nesp/nesp.inc', 'build/link.inc', 'src/fetch_a.s',
-                 'src/fetch_b.s'],
+                 'src/fetch_b.s', 'src/mailbox.s', 'src/mailbox_req.s',
+                 'src/setup.s'],
     'FS':       ['src/fs.s'],
     'TAPE':     ['src/tape.s'],
     'SHELL':    ['src/shell.s', 'src/commands.s', 'src/nav.s', 'src/fardata.s',

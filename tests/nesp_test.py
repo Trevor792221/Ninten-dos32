@@ -137,6 +137,8 @@ class Nesp32:
         elif svc == 7:
             data = self.http(op, bytes(payload))
             data = data[:31]                        # the hello's REPLY_MAX
+        elif svc in (1, 6) and hasattr(self, 'service'):
+            status, data = self.service(svc, op, bytes(payload))
         else:
             status, data = 0x81, []
         body = [svc, status, seq, len(data)] + data

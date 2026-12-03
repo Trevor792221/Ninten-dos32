@@ -95,11 +95,12 @@ class Folders(unittest.TestCase):
     def test_type(self):
         self.run_('cd system')
         out = self.run_('type nesp32.sys')
-        self.assertEqual(out[:2], ['the nesp32 link on port 2 and', 'the network clock'])
-        self.assertRegex(out[2], r'^in the ROM at:$')
-        self.assertRegex(out[3], r'^7:[0-9A-F]{4}-[0-9A-F]{4} 7:[0-9A-F]{4}-[0-9A-F]{4}$')
-        self.assertTrue(any('7:FE00-FF' in l for l in out[3:6]), out)   # the serial routines
-        self.assertTrue(any(re.match(r'^size \d+ bytes$', l) for l in out[4:8]), out)
+        self.assertEqual(out[:3], ['the nesp32 link on port 2,', 'the network clock and the', 'nesp32 setup'])
+        self.assertRegex(out[3], r'^in the ROM at:$')
+        self.assertRegex(out[4], r'^[0-7]:[0-9A-F]{4}-[0-9A-F]{4} [0-7]:[0-9A-F]{4}-[0-9A-F]{4}$')
+        self.assertTrue(any('4:94EA-' in l for l in out[4:7]), out)     # the setup, in bank 4
+        self.assertTrue(any('7:FE00-FF' in l for l in out[4:8]), out)   # the serial routines
+        self.assertTrue(any(re.match(r'^size \d+ bytes$', l) for l in out[5:10]), out)
         self.assertEqual(self.run_('cat font.chr')[:3], ['the 8x8 font, put in CHR-RAM', 'at power-on',
                                                          'in the ROM at: 6:8000-8FFF'])
         self.assertEqual(self.run_('type nope.sys')[0], 'file not found')
@@ -158,6 +159,23 @@ class Folders(unittest.TestCase):
         self.assertEqual(self.run_('help new')[0], 'new FILE')
         self.assertEqual(self.run_('help wait')[0][:4], 'wait')
         self.assertEqual(self.run_('help frob')[0], 'no such command')
+        self.assertIn('setup: nesp32 (wi-fi, keys)', out)
+        self.assertEqual(self.run_('help nesp32')[:2], ['nesp32', 'set up the nesp32: join a'])
+
+    def test_nesp32_setup(self):
+        # bank 4's code, on the emulator's MMC1, with no nesp32 on port 2
+        self.s.enter('nesp32', settle=300)
+        term = self.s.terminal()
+        self.assertEqual(term[0], 'NESP32 SETUP')
+        self.assertEqual(term[2], 'no nesp32 answers')
+        self.assertEqual(term[8], '> join a network')
+        self.s.press(NES_INPUT_DOWN)
+        self.s.settle(20)
+        self.assertEqual(self.s.terminal()[9], '> join one by its name')
+        self.s.press(NES_INPUT_B)
+        self.s.settle(60)
+        self.assertIn('2  clock  sleep', self.run_('ps'))      # bank 6 back, the clock still running
+        self.assertTrue(any('5 Dir(s)' in l for l in self.run_('dir \\')))
 
     def test_line_fits_after_prompt(self):
         self.run_('cd system')
