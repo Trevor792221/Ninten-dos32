@@ -150,9 +150,9 @@ microsecond, so it can read them without training; the training cycles are
 sent anyway, so the console can pick its own B and D.
 
 **This direction hasn't been measured.** The SAVE jack goes through the
-keyboard's output circuit, which the link test didn't cover. Bring-up step 2
-(section 10) is a link test the other way: the console plays the tone sweep
-on OUT0 and XS-1 measures it. Until then, plan on Turbo's rate.
+keyboard's output circuit, which the link test didn't cover. `jacktest out`
+(section 10) measures it: the console plays the tone sweep on OUT0 and XS-1
+times it. Until then, plan on Turbo's rate.
 
 ### What a transfer costs
 
@@ -311,6 +311,9 @@ A sketch for the ROM work that comes later, not part of this branch:
   `vid_table` / VTAB, the byte readers for Turbo and Half), without the
   picture code. Ninten-dos 32 is NESOS v1.7 and keeps v1.7's code at v1.7's
   addresses, so this goes in as new code after it, like the other additions.
+* **`jacktest`**, NESOS's `linktest` brought over and renamed, since it now
+  tests the recorder jacks in both directions (section 10). It is the first
+  piece to bring over: bring-up needs it before the driver exists.
 * **A sender** for OUT0, built like `tape_write`: cycle-counted halves from a
   table of symbol lengths.
 * **A new drive, `D:\`.** `dir D:\` lists the card; `cp` copies between
@@ -340,18 +343,31 @@ Pico C SDK (or Arduino-Pico), FatFs for the card.
 
 ## 10. Bring-up and tests
 
+The link is tested with **`jacktest`**: NESOS's `linktest` (src/linktest.s,
+v1.9 and later) brought over to Ninten-dos 32 and renamed, since it now tests
+both jacks, not only the video link. It works as `linktest` does (each tone:
+the frequency measured, skew, jitter, ok / poor / bad; B stops it), and gains
+a second direction:
+
+| Command | What plays the tones | What measures them |
+|---|---|---|
+| `jacktest` | XS-1 (or a phone, as before) into LOAD | the console, as `linktest` did |
+| `jacktest out` | the console, on OUT0 out of SAVE | XS-1, which plays its results back as a reply packet, or sends them on USB serial before the reply path works |
+
+XS-1 starts a sweep when its button is pressed, or when `jacktest` asks for
+one.
+
 1. **Loopback on the bench.** GP3 through the output stage into the input
    stage: the Pico reads back its own packets.
-2. **Link test the other way.** A small console program plays `linktest`'s
-   tone sweep on OUT0; XS-1 measures each tone (frequency, skew, jitter, as
-   `linktest` prints them) and reports them back in Turbo or on USB serial.
-   This gives the console → XS-1 speed limit.
-3. **`vidin` against XS-1.** XS-1 plays a known `vidstream.py` packet
-   sequence in Turbo, then in Half, into a real console running NESOS `vidin`.
-   Its report (leaders, syncs, losses by stage) says whether Half holds on real
-   hardware with clean edges.
-4. **Echo firmware.** XS-1 answers each request with its own bytes. A test
-   program sends thousands of patterned packets and counts losses each way.
+2. **`jacktest` with XS-1 as the source.** The same sweep as the app's link
+   test, but with exact edges, past 16 kHz. Comparing its jitter column with
+   the phone's shows how much XS-1's clean edges buy, and so whether Half's
+   step of about 34 CPU cycles has room on real hardware.
+3. **`jacktest out`.** The console → XS-1 speed limit, through the SAVE
+   circuit.
+4. **Echo firmware.** XS-1 answers each request with its own bytes, in Turbo
+   and then in Half. A test program sends thousands of patterned packets and
+   counts losses each way: this is the packet-level check that Half holds.
 5. **Card.** `HELLO`, `DIR`, then read a file put on the card from a PC and
    compare its CRC32.
 6. **Write.** Write files of 1, 512, 513 and 4,608 bytes, check them on a PC.
@@ -364,8 +380,9 @@ into the recorder input, the way `tests/vidin_test.py` does in NESOS.
 
 ## 11. Open questions
 
-* **Console → XS-1 speed**, until bring-up step 2 measures it.
-* **Half on real hardware**, bring-up step 3.
+* **Console → XS-1 speed**, until `jacktest out` measures it.
+* **Half on real hardware**, bring-up steps 2 and 4.
+* **The name `jacktest`.** Easy to change before it's in a build.
 * **Plain `tload` from XS-1.** With the button (or a small screen) XS-1 could
   also play a chosen file in the tape format, for software that only knows
   tape. Left for later.
