@@ -1,13 +1,13 @@
 # Ninten-dos 32
 
-[![Download beta build 15](https://img.shields.io/badge/Download-Beta%20build%2015%20(.nes)-f0a020?style=for-the-badge&logo=github)](https://github.com/Trevor792221/Ninten-dos32/raw/beta/ninten-dos32-build15.nes)
+[![Download beta build 16](https://img.shields.io/badge/Download-Beta%20build%2016%20(.nes)-f0a020?style=for-the-badge&logo=github)](https://github.com/Trevor792221/Ninten-dos32/raw/beta/ninten-dos32-build16.nes)
 
 The button gets the newest beta build from the `beta` branch. What changed
 in it is in [`RELEASE_NOTES.md`](RELEASE_NOTES.md).
 
 **Build numbers.** Every beta build has a number, one more than the build
-before. It's in the ROM's file name (`ninten-dos32-build15.nes`) and in what
-`ver` prints (`NINTEN-DOS 32 beta build 15`). The number is kept in the
+before. It's in the ROM's file name (`ninten-dos32-build16.nes`) and in what
+`ver` prints (`NINTEN-DOS 32 beta build 16`). The number is kept in the
 `BUILD` file. For a new beta build: add 1 to `BUILD`, run `make test`, then
 `make dist`. `make dist` puts the ROM in place of the last one and prints its
 CRC32 and SHA-1 for the release notes. Then update the button above, and
@@ -20,7 +20,7 @@ The nesp32 is an ESP32 on Wi-Fi that answers the console over a serial line,
 and Ninten-dos 32 uses it to keep its clock right.
 
 **Status: beta.** Builds go on the `beta` branch, with the ROM as
-[`ninten-dos32-build15.nes`](ninten-dos32-build15.nes) and what changed in
+[`ninten-dos32-build16.nes`](ninten-dos32-build16.nes) and what changed in
 [`RELEASE_NOTES.md`](RELEASE_NOTES.md). Nothing is released as stable until
 it has been tried on a real console.
 
@@ -694,7 +694,8 @@ How it works:
 
 A script is a file of commands, one per line; lines starting with `#` are
 comments. Run it with `sh FILE`, and press B to stop it. A script can be up to
-448 bytes, and scripts can't start other scripts.
+432 bytes (v1.7: 448; the last 16 bytes of its buffer hold XS-1's
+settings), and scripts can't start other scripts.
 
 If a file named `autorun` exists, it runs at boot, which is a handy way to
 set the clock, pick a theme or start background programs. Hold any controller
@@ -761,7 +762,9 @@ tests/            emulator-driven end-to-end tests + hardware checks
 | `$63C0-$63EB` | Family BASIC keyboard scan buffers and character queue |
 | `$63EC-$63FF` | far.s's count, each task's bank (`task_bank`), the nesp32 mailbox |
 | `$6400-$7DFF` | NOSFS: header (two reserved bytes hold the BIOS settings), 16-entry directory, 48-entry FAT, 48 × 128-byte blocks |
-| `$7E00-$7FFF` | running script (448 B), grep pattern, previous command line |
+| `$7E00-$7FAF` | running script (432 B) |
+| `$7FB0-$7FBF` | XS-1's settings and test counters (`xs.s`) |
+| `$7FC0-$7FFF` | grep pattern, previous command line |
 | `$8000-$BFFF` | PRG bank 6: font, data, shell |
 | `$C000-$FFFF` | PRG bank 7: kernel, BASIC |
 

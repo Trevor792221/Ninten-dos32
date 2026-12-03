@@ -119,8 +119,15 @@ MB_REP     = FILEBUF + $360     ; 32: the reply's
 
 ; ---- nesp32 link (spare WRAM between the FAT and the file data) ------------
 ; $6540-$65FF is not part of the filesystem.  None of it needs to survive a
-; reset; net_init clears what must start at 0.
+; reset; net_init clears what must start at 0.  All of it is taken:
+;   $6540-$6588  nesp_rx, nesp_tx, nesp_rng (nesp.s)
+;   $6589-$658F  the Bluetooth keyboard's state (btkbd.s, bk_*)
+;   $6590-$65B3  NET, CV_KEEP (nesp.s)
+;   $65B4-$65E1  NAV (nav.s)
+;   $65E2-$65EF  FETCH (nesp.s)
+;   $65F0-$65FF  BK_BUF: the Bluetooth keyboard's keys (btkbd.s)
 NESP_WRAM  = $6540
+BK_BUF     = NESP_WRAM + $B0    ; 16 bytes
 
 ; ---- programs (prog.s) -----------------------------------------------------
 ; The disk is 36 blocks (4.5 KB) in place of v1.7's 48; the 1.5 KB that
@@ -135,7 +142,7 @@ LD         = $6534              ; $6534-$653F: the loader's (was FAT 36-47)
 
 ; ---- shell buffers in spare WRAM after the filesystem -----------------------
 SCRIPTBUF  = $7E00              ; running script
-SCRIPTMAX  = 448
+SCRIPTMAX  = 432                ; v1.7: 448.  Its last 16 bytes are XS-1's (XSW)
 PATBUF     = $7FC0              ; grep pattern
 LASTLINE   = $7FE0              ; previous command line (for "!")
 
@@ -262,8 +269,9 @@ cf_vec         = $7E            ; 16 bit: call_far's routine (banks.s)
 far_n          = $63EC          ; far.s: bytes to copy
 far_x          = $63ED          ; far.s: far_print's place
 
-; ---- XS-1 and jacktest (xs.s): the last of the nesp32 link's spare WRAM ------
-XSW        = NESP_WRAM + $B0    ; $65F0-$65FF
+; ---- XS-1 and jacktest (xs.s): the script buffer's last 16 bytes -------------
+; ($65F0-$65FF, where build 15 had them, is the Bluetooth keyboard's BK_BUF)
+XSW        = SCRIPTBUF + SCRIPTMAX   ; $7FB0-$7FBF
 xs_magic   = XSW + 0            ; XS_MAGIC once the rest has been set
 xs_seq     = XSW + 1            ; the next request's sequence number
 xs_B       = XSW + 2            ; down timing (CPU cycles): B, E, D

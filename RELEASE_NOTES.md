@@ -1,3 +1,45 @@
+## Ninten-dos 32 build 16
+
+### Fixed: XS-1 and the Bluetooth keyboard shared 16 bytes
+
+Build 15 kept XS-1's settings and test counters at `$65F0-$65FF`. Build 14's
+Bluetooth keyboard already used those bytes for the keys it receives. So
+typing on a Bluetooth keyboard (even typing the `xs` command itself) could
+reset XS-1's timing profile, or in capitals scramble it, and running `xs`
+could garble keys not yet taken.
+
+* XS-1's 16 bytes are now the last 16 of the script buffer, `$7FB0-$7FBF`.
+* **A script can be up to 432 bytes** (it was 448); a longer one gets
+  `script too big (max 432)`.
+* `nesos.inc` now lists every part of `$6540-$65FF` and defines the
+  keyboard's buffer (`BK_BUF`), so it can't look spare again.
+* XS-1's settings start from the defaults once after updating, because
+  they're in a new place.
+
+### Tested
+
+* A 432-byte script runs and a 433-byte one is refused, with `$7FB0-$7FBF`
+  untouched (`tests/test_nesos.py`).
+* 21 keys from a Bluetooth keyboard leave `$7FB0-$7FBF` untouched
+  (`tests/nesp_test.py`).
+* `tests/xs_test.py` now takes XS-1's addresses from `nesos.inc` instead of
+  its own copy of them, and passes.
+* All the other tests still pass.
+
+### Download
+
+| File | What it is |
+|------|------------|
+| **`ninten-dos32-build16.nes`** | The ROM. Mapper 1 (MMC1 / SNROM), 128 KB PRG, 8 KB CHR-RAM, 8 KB battery PRG-RAM. |
+
+| | |
+|---|---|
+| Size | 131,088 bytes |
+| CRC32 | `E28CCB58` |
+| SHA-1 | `363271dba4d33077323f27054e20ecef8b157c1f` |
+
+---
+
 ## Ninten-dos 32 build 15
 
 ### New: speed tests for XS-1 on the tape jacks

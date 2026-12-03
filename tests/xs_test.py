@@ -305,8 +305,13 @@ class Console:
 def main():
     lbl = labels()
     # labels for WRAM and zero page come from nesos.inc, not the label file
-    lbl.update({'xs_B': 0x65F2, 'xs_un0': 0x65F6, 'xs_seq': 0x65F1,
-                'xc_again': 0x65FE, 'tout': 0xE8})
+    inc = open(os.path.join(os.path.dirname(ROM), '..', 'src', 'nesos.inc')).read()
+    def const(name):
+        return int(re.search(r'^%s\s*=\s*(\$[0-9A-F]+|\d+)' % name, inc, re.M).group(1)
+                   .replace('$', '0x'), 0)
+    xsw = const('SCRIPTBUF') + const('SCRIPTMAX')       # XSW (build 16: $7FB0)
+    lbl.update({'xs_B': xsw + 2, 'xs_un0': xsw + 6, 'xs_seq': xsw + 1,
+                'xc_again': xsw + 14, 'tout': 0xE8})
     prg = open(ROM, 'rb').read()[16:]
     failures = []
 
