@@ -34,18 +34,20 @@ FILES = {
     'CONSOLE':  ['src/console.s'],
     'KEYBOARD': ['src/keyboard.s'],
     'FAMIKEY':  ['src/famikey.s'],
-    'NESP32':   ['src/nesp.s', 'src/nesp/nesp.inc', 'build/link.inc'],
+    'NESP32':   ['src/nesp.s', 'src/nesp/nesp.inc', 'build/link.inc', 'src/fetch_a.s',
+                 'src/fetch_b.s'],
     'FS':       ['src/fs.s'],
     'TAPE':     ['src/tape.s'],
-    'SHELL':    ['src/shell.s', 'src/commands.s', 'src/nav.s', 'src/fardata.s'],
+    'SHELL':    ['src/shell.s', 'src/commands.s', 'src/nav.s', 'src/fardata.s',
+                 'src/install.s', 'src/install_more.s', 'src/install_data.s',
+                 'src/install_msgs.s'],
+    'LOADER':   ['src/prog.s', 'src/prog_load.s', 'src/run.s'],
     'VIEWER':   ['src/view.s', 'src/far.s', 'build/dis.inc'],
     'BASIC':    ['src/basic.s'],
     'NESDIAG':  ['src/diag.s'],
 }
 # programs.s, by label: each part runs from its label to the next one here
-PROGRAMS = [('CLOCK', 'clock_task'), ('SHELL', 'widget_col_of'), ('SPIN', 'spin_task'),
-            ('COUNT', 'count_task'), ('TUNE', 'tune_task'), ('BALL', 'ball_task'),
-            ('SHELL', 'prog_cleanup')]
+PROGRAMS = [('CLOCK', 'clock_task'), ('SHELL', 'widget_col_of')]
 NAMES = sorted(set(FILES) | {n for n, _ in PROGRAMS} | {'FONT', 'STRINGS'})
 IGNORE = ('src/header.s',)          # the iNES header is not in the ROM's banks
 ABSORB = 64                         # a shorter run inside another file's is that file's

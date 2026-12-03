@@ -30,20 +30,20 @@
 
 ; ---- what nesp.inc is built for --------------------------------------------
 NESP_RX_MASK     = $1F          ; replies of up to 31 bytes of payload
-NESP_TX_MAX      = 8            ; the longest request: the hello's
+NESP_TX_MAX      = 25           ; the longest request: an HTTP URL piece
 NESP_CRC_NIBBLE  = 1            ; 32 bytes of table in RXTX (build/link.inc)
-NESP_TIMEOUT     = 2            ; wait up to 2 x 4.15 ms for a reply
+NESP_TIMEOUT     = 1            ; wait up to 4.15 ms for a reply (as netplay)
 NESP_NMI_ONLY    = 1            ; every exchange is inside the NMI
 NESP_OWN_MEMORY  = 1            ; zero page in nesos.inc, buffers here
 .define NESP_APP "ND32"
 NESP_APP_VERSION = 1
 
 nesp_rx    = NESP_WRAM                          ; 39 bytes
-nesp_tx    = nesp_rx + NESP_RX_MASK + 1 + 7     ; 15 bytes
+nesp_tx    = nesp_rx + NESP_RX_MASK + 1 + 7     ; 32 bytes
 nesp_rng   = nesp_tx + NESP_TX_MAX + 7          ; 2 bytes
 
 ; ---- our own state (WRAM, NMI only unless said) ----------------------------
-NET        = NESP_WRAM + $40
+NET        = NESP_WRAM + $50
 net_state  = NET + 0            ; NS_*
 net_wait   = NET + 1            ; 16 bit: frames until the next exchange
 net_miss   = NET + 3            ; exchanges in a row with no reply
@@ -66,6 +66,21 @@ cv_mon     = NET + 28
 cv_wday    = NET + 29
 cv_leap    = NET + 30
 cv_n       = NET + 31
+
+; a download, for "install" (fetch.s)
+FETCH      = NESP_WRAM + $A2    ; $65E2-$65EF
+f_state    = FETCH + 0          ; F_*: 1-4 under way, F_DONE, $80 + F_E* failed
+f_at       = FETCH + 1          ; URL: sent so far
+f_urllen   = FETCH + 2
+f_id       = FETCH + 3
+f_len      = FETCH + 4          ; 16 bit: the body's length
+f_off      = FETCH + 6          ; 16 bit: read so far
+f_status   = FETCH + 8          ; 16 bit: the server's
+f_tick     = FETCH + 10
+f_miss     = FETCH + 11
+f_n        = FETCH + 12
+FETCH_URL  = FILEBUF + $300     ; the URL; the body goes in FILEBUF
+FETCH_MAX  = $300               ; so it can be 768 bytes at most
 
 NS_NONE    = 0                  ; no nesp32 answers
 NS_OLD     = 1                  ; one answers, but not our protocol
@@ -97,10 +112,15 @@ net_init:
 ; ---- NMI: at most one exchange, or the local time worked out ----------------
 net_poll:
         lda net_conv
-        beq @wait
+        beq :+
         lda #0
         sta net_conv
         jmp net_local
+:       lda f_state             ; a download under way goes first
+        beq @wait
+        cmp #F_DONE
+        bcs @wait
+        jmp net_fetch
 @wait:  lda net_wait            ; count down to the next exchange
         bne @dec
         lda net_wait+1
@@ -113,7 +133,9 @@ net_poll:
         cmp #NS_LINKED
         bcs @time
 
-        ldy #0                  ; SYS HELLO: SYS alone, always there
+        lda #NESP_SVC_HTTP      ; SYS HELLO, with HTTP for "install"
+        sta nesp_request + NESP_HELLO_FIXED
+        ldy #1
         jsr nesp_hello
         bcs @miss
         lda #0

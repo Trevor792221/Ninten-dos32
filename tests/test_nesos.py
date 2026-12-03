@@ -8,6 +8,7 @@ import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from harness import Sim, ROM, ROOT  # noqa: E402
+from prog_test import build as build_program  # noqa: E402
 
 VERSION = 'NINTEN-DOS 32 beta build %d' % int(open(os.path.join(ROOT, 'BUILD')).read())
 from cynes import NES, NES_INPUT_A, NES_INPUT_B, NES_INPUT_SELECT  # noqa: E402
@@ -125,16 +126,6 @@ class Shell(unittest.TestCase):
         for _ in range(5):
             self.assertIn(self.s.run('rand 6')[0], list('012345'))
 
-    def test_guess_game(self):
-        self.s.run('guess')
-        target = self.s.nes[0x63]
-        self.assertTrue(1 <= target <= 100)
-        if target > 1:
-            self.assertEqual(self.s.run(str(target - 1))[0], 'too low')
-        self.assertEqual(self.s.run('200')[0], 'too high')
-        out = self.s.run(str(target))[0]
-        self.assertTrue(out.startswith('got it in ') and out.endswith(' tries!'), out)
-
     def test_calc(self):
         r = self.s.run
         self.assertEqual(r('calc 12*34')[0], '= 408')
@@ -226,10 +217,10 @@ class Files(unittest.TestCase):
         self.assertEqual(s.run('cat a')[0], 'new')
         out = s.run('ls')
         self.assertEqual(out[0], 'a         4')
-        self.assertEqual(out[1], '1 files, 6016 bytes free')
+        self.assertEqual(out[1], '1 files, 4480 bytes free')
         self.assertEqual(s.run('rm a')[0], 'deleted')
         self.assertEqual(s.run('cat a')[0], 'a: no such file')
-        self.assertEqual(s.run('df')[0], '48/48 blocks free (6144)')
+        self.assertEqual(s.run('df')[0], '36/36 blocks free (4608)')
 
     def test_new_cp_mv_wc_grep(self):
         s = Sim()
@@ -305,12 +296,12 @@ class Files(unittest.TestCase):
         term = s.terminal()
         self.assertEqual(term[-3], 'abcdefghijklmnopqrstuvwxyz')
         self.assertEqual(term[-2], 'abcdefghijklmnopqrstuvwxy')
-        self.assertEqual(s.run('df')[0], '40/48 blocks free (5120)')
+        self.assertEqual(s.run('df')[0], '28/36 blocks free (3584)')
 
     def test_disk_full(self):
         s = Sim()
         fat = 0x6510
-        for b in range(47):              # simulate a nearly full disk
+        for b in range(35):              # simulate a nearly full disk
             s.nes[fat + b] = 0xFF
         self.assertEqual(s.run('echo one > a')[0], 'saved 4 bytes')
         self.assertEqual(s.run('echo two > b')[0], 'disk full')
@@ -326,23 +317,22 @@ class Files(unittest.TestCase):
 
 
 class Tasks(unittest.TestCase):
+    """Tasks: the programs are loaded from the disk (prog_test.py has more)"""
+
     def test_spawn_ps_kill(self):
         s = Sim()
-        self.assertEqual(s.run('run count')[0], 'started as task 3')
-        self.assertEqual(s.run('run spin')[0], 'started as task 4')
-        self.assertEqual(s.run('run ball')[0], 'started as task 5')
-        self.assertEqual(s.run('run tune')[0], 'no free task slot')
+        s.put_file('forever', build_program('forever'))
+        for task in (3, 4, 5):
+            self.assertEqual(s.run('run forever')[0], 'started as task %d' % task)
+        self.assertEqual(s.run('run forever')[0], 'no free task slot')
         self.assertIn('TASKS:5', s.row(1))
         ps = s.run('ps')
         self.assertEqual(ps[0], 'ID NAME   STATE')
         self.assertEqual(ps[1], '0  idle   idle')
-        self.assertTrue(ps[4].startswith('3  count  run'))
-        # the busy 'count' task keeps running while the shell works
-        c0 = s.row(2)[5:9]
-        s.step(10)
-        self.assertNotEqual(s.row(2)[5:9], c0)
+        self.assertTrue(ps[4].startswith('3  forever'))
         self.assertEqual(s.run('kill 3')[0], 'killed')
         self.assertEqual(s.row(2)[1:11].strip(), '')
+        self.assertEqual(s.nes[0x200 + (3 + 8) * 4], 0xFF, "kill hides the task's sprite")
         self.assertEqual(s.run('kill 3')[0], 'no such task')
         for n in (0, 1, 2):                   # the system tasks stay
             self.assertEqual(s.run('kill %d' % n)[:2],
@@ -353,18 +343,8 @@ class Tasks(unittest.TestCase):
         s.step(70)
         self.assertNotEqual(s.row(1)[21:31], clock, 'the status bar clock runs on')
         self.assertTrue(s.run('ps')[3].startswith('2  clock'))
-        self.assertEqual(s.run('run tune')[0], 'started as task 3')
-        self.assertEqual(s.run('run x')[0], 'run: spin count tune ball')
-
-    def test_ball_sprite_moves(self):
-        s = Sim()
-        s.run('run ball')
-        oam = 0x200 + (3 + 8) * 4
-        p0 = (s.nes[oam], s.nes[oam + 3])
-        s.step(5)
-        self.assertNotEqual((s.nes[oam], s.nes[oam + 3]), p0)
-        s.run('kill 3')
-        self.assertEqual(s.nes[oam], 0xFF)
+        self.assertEqual(s.run('run forever')[0], 'started as task 3')
+        self.assertEqual(s.run('run x')[0], 'no such program')
 
 
 class Basic(unittest.TestCase):
@@ -526,7 +506,7 @@ class Bios(unittest.TestCase):
         self.assertEqual(term[2:9], [
             'cpu           Ricoh 2A03', 'clock         1.79 MHz  NTSC',
             'ram           2048 bytes ok', 'cart ram      8192 bytes ok',
-            'self test     passed', 'disk free     6144 bytes',
+            'self test     passed', 'disk free     4608 bytes',
             'nesp32        not found'])
         self.assertEqual(term[9:16], ['> hour        00', '  minute      00',
                                       '  clock       24-hour',

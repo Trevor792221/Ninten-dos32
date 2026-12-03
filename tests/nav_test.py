@@ -78,17 +78,17 @@ class Folders(unittest.TestCase):
         self.s.kbd('dir\n')                 # 22 lines: the top 4 scroll away
         term = [l for l in self.s.terminal() if l]
         names = ['KERNEL', 'POST', 'BOOT', 'BIOS', 'VIDEO', 'CONSOLE', 'KEYBOARD',
-                 'FAMIKEY', 'NESP32', 'FS', 'TAPE', 'SHELL', 'VIEWER', 'CLOCK', 'FONT',
-                 'STRINGS']
+                 'FAMIKEY', 'NESP32', 'FS', 'TAPE', 'SHELL', 'VIEWER', 'LOADER', 'CLOCK',
+                 'FONT', 'STRINGS']
         files = term[-18:-3]
         self.assertEqual(len(files), 15)
-        for line, name in zip(files, names[1:]):
+        for line, name in zip(files, names[2:]):
             got = line.split()
             self.assertEqual(got[0], name)
             self.assertRegex(got[2], r'^[0-7]:[0-9A-F]{4}$')
             self.assertEqual(int(got[3]), sz[name], line)
         total = sum(sz[n] for n in names)
-        self.assertRegex(term[-3], r'^ 16 File\(s\)\s+%d bytes$' % total)
+        self.assertRegex(term[-3], r'^ 17 File\(s\)\s+%d bytes$' % total)
         self.assertEqual(sz['FONT'], 4096)
         self.assertEqual(files[-2].split()[2], '6:8000', 'the font is the start of bank 6')
 
@@ -97,8 +97,9 @@ class Folders(unittest.TestCase):
         out = self.run_('type nesp32.sys')
         self.assertEqual(out[:2], ['the nesp32 link on port 2 and', 'the network clock'])
         self.assertRegex(out[2], r'^in the ROM at:$')
-        self.assertRegex(out[3], r'^7:[0-9A-F]{4}-[0-9A-F]{4} 7:FE00-FF[0-9A-F]{2}$')
-        self.assertRegex(out[4], r'^size \d+ bytes$')
+        self.assertRegex(out[3], r'^7:[0-9A-F]{4}-[0-9A-F]{4} 7:[0-9A-F]{4}-[0-9A-F]{4}$')
+        self.assertTrue(any('7:FE00-FF' in l for l in out[3:6]), out)   # the serial routines
+        self.assertTrue(any(re.match(r'^size \d+ bytes$', l) for l in out[4:8]), out)
         self.assertEqual(self.run_('cat font.chr')[:3], ['the 8x8 font, put in CHR-RAM', 'at power-on',
                                                          'in the ROM at: 6:8000-8FFF'])
         self.assertEqual(self.run_('type nope.sys')[0], 'file not found')
@@ -133,12 +134,11 @@ class Folders(unittest.TestCase):
         self.run_('cd \\')
         self.assertEqual(self.run_('ls')[0], 'notes     6', "ls in C:\\ is v1.7's")
 
-    def test_run_by_name(self):
+    def test_apps(self):
         self.run_('cd apps')
-        self.assertEqual(self.run_('count')[0], 'started as task 3')
-        self.run_('kill 3')
-        self.run_('cd \\')
-        self.assertEqual(self.run_('count')[0], 'unknown command: count')
+        out = self.run_('dir')
+        self.assertRegex(out[2], r'^BASIC    EXE 7:DB42 +3059$')
+        self.assertRegex(out[3], r'^  1 File\(s\)')
 
     def test_tree(self):
         out = self.run_('tree')

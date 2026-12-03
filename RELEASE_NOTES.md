@@ -1,3 +1,69 @@
+## Ninten-dos 32 build 12
+
+### New: programs load from the disk
+
+* **Programs are files.** A program is now a file on the disk in NXE
+  format, not code in the ROM. Type its name, or `run NAME`, to start it.
+  `run` on its own lists them, and `dir` shows them as `NAME.NXE`.
+* **Background programs** are tasks: up to three, each in its own 512-byte
+  slot of the cartridge's RAM, relocated to wherever it's loaded. `kill`
+  ends one and frees its slot, and so does the program returning or calling
+  `SYS_EXIT`.
+* **Foreground programs** run in the shell's place and can read what you
+  type. They don't need a free task.
+* **A fixed system call table** at `$FD00` (18 calls) is a program's only way
+  into the OS, and stays where it is in every build. `sdk/` has `sys.inc`
+  and how to write a program. `tools/mknxe.py` builds one.
+* **`install NAME`** downloads a program with the nesp32 from its branch of
+  this repository (`install NAME URL`: from anywhere) and saves it.
+* **`tools/tapewav.py`** makes a WAV of a file in the form `tsave` writes,
+  to load with `tload`.
+
+### Removed from the ROM
+
+* **spin, count, tune, ball and guess.** Each is a program on its own branch
+  now (`program/<name>`), with its source and the built `.nxe`:
+
+  | Program | Size | Kind |
+  |---|---|---|
+  | spin | 64 bytes | background |
+  | count | 54 bytes | background |
+  | tune | 220 bytes | background |
+  | ball | 138 bytes | background |
+  | guess | 224 bytes | foreground |
+
+  `guess`'s place in the command table is `install` now.
+* BASIC stays built in: it's 3 KB, and a program can be 496 bytes at most.
+
+### Changed
+
+* **The disk is 36 blocks (4.5 KB) in place of 48 (6 KB).** The last 12
+  blocks are the three program slots now. A v1.7 disk that doesn't use them
+  is kept. One that does is formatted once, at the first boot of this
+  build. `df` says `/36`.
+* The nesp32's hello now also asks for its HTTP service. A reply is now
+  waited for 4.15 ms, as nesp32's netplay ROMs do, in place of 8.3 ms. The
+  worst frame of a download is 20,730 cycles of 29,780.
+* The new code is in the space of v1.7 code that no longer runs: the old
+  BIOS screen, the old keyboard scan, `run`, `guess` and the demos. Every
+  v1.7 routine that's still used is at its v1.7 address.
+  `tools/check_v17.py` lists the changed bytes (75 runs), and banks 0-4 are
+  v1.7's byte for byte.
+
+### Download
+
+| File | What it is |
+|------|------------|
+| **`ninten-dos32-build12.nes`** | The ROM. Mapper 1 (MMC1 / SNROM), 128 KB PRG, 8 KB CHR-RAM, 8 KB battery PRG-RAM. |
+
+| | |
+|---|---|
+| Size | 131,088 bytes |
+| CRC32 | `87DF94BF` |
+| SHA-1 | `fa84367852cc94e0bba741ef92b252dc4687f62a` |
+
+---
+
 ## Ninten-dos 32 build 11
 
 ### New

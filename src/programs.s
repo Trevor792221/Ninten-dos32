@@ -1,7 +1,7 @@
 ; ---------------------------------------------------------------------------
-; Built-in programs.  The clock is a system task; the others are user
-; programs started with "run" and stopped with "kill".  Each keeps its
-; state in local0..local5, which the scheduler saves per task.
+; The status bar clock (a system task), the helpers programs use for their
+; cell of the status area, and what "kill" does after a program.  The
+; programs themselves are loaded from the disk (prog.s).
 ; ---------------------------------------------------------------------------
 .segment "CODE"
 
@@ -115,153 +115,14 @@ widget_clear:
         bne @l
         rts
 
-; ---- spin: a spinner, sleeps between frames --------------------------------
-spin_task:
-        lda #<str_spin
-        ldx #>str_spin
-        jsr widget_label
-@l:     jsr widget_col
-        clc
-        adc #7
-        tax
-        lda local0
-        and #3
-        tay
-        lda spin_chars,y
-        ldy #WIDGET_ROW
-        jsr put_char
-        inc local0
-        lda #6
-        jsr sleep
-        jmp @l
-
-; ---- count: a busy loop that never yields; shows preemption at work ---------
-count_task:
-        lda #<str_cnt
-        ldx #>str_cnt
-        jsr widget_label
-@l:     inc local0
-        bne :+
-        inc local1
-:       jsr widget_col
-        clc
-        adc #4
-        tax
-        ldy #WIDGET_ROW
-        lda #0
-        sta tmp2
-        lda local1
-        jsr put_hex8
-        lda local0
-        jsr put_hex8
-        jmp @l
-
-; ---- tune: plays a melody on pulse 2 ---------------------------------------
-tune_task:
-        lda #<str_tune
-        ldx #>str_tune
-        jsr widget_label
-        lda #0
-        sta local0
-@l:     ldx local0
-        lda tune_notes,x
-        cmp #$FF
-        bne @n
-        lda #0
-        sta local0
-        beq @l
-@n:     sta local1
-        tay
-        beq @rest
-        lda sound_on
-        beq @rest
-        lda #$B6                ; 50% duty, no length counter, volume 6
-        sta SQ2_VOL
-        lda note_lo,y
-        sta SQ2_LO
-        lda note_hi,y
-        sta SQ2_HI
-@rest:  jsr widget_col          ; show note name
-        clc
-        adc #7
-        tax
-        ldy local1
-        lda note_name,y
-        ldy #WIDGET_ROW
-        jsr put_char
-        ldx local0
-        lda tune_lens,x
-        sec
-        sbc #3
-        jsr sleep
-        lda #$30                ; silence between notes
-        sta SQ2_VOL
-        lda #3
-        jsr sleep
-        inc local0
-        jmp @l
-
-; ---- ball: a sprite bouncing around the terminal area -----------------------
-ball_task:
-        lda #<str_ball
-        ldx #>str_ball
-        jsr widget_label
-        lda cur_task
-        asl a
-        asl a
-        asl a
-        asl a
-        asl a
-        adc #20
-        sta local0              ; x
-        lda #64
-        sta local1              ; y
-        lda #1
-        sta local2              ; dx
-        sta local3              ; dy
-@l:     lda local0
-        clc
-        adc local2
-        sta local0
-        cmp #2
-        bcs :+
-        lda #1
-        sta local2
-:       lda local0
-        cmp #240
-        bcc :+
-        lda #$FF
-        sta local2
-:       lda local1
-        clc
-        adc local3
-        sta local1
-        cmp #TERM_TOP*8+1
-        bcs :+
-        lda #1
-        sta local3
-:       lda local1
-        cmp #(TERM_TOP+TERM_ROWS)*8-9
-        bcc :+
-        lda #$FF
-        sta local3
-:       lda cur_task            ; sprite index = slot + 8
-        clc
-        adc #8
-        asl a
-        asl a
-        tax
-        lda local1
-        sta OAM,x
-        lda #$09
-        sta OAM+1,x
-        lda #$02                ; sprite palette 2
-        sta OAM+2,x
-        lda local0
-        sta OAM+3,x
-        lda #1
-        jsr sleep
-        jmp @l
+; ---- v1.7's demo programs were here (285 bytes) ---------------------------
+; spin, count, tune and ball are programs on the disk now, each on its own
+; branch of the repository (program/<name>).  The nesp32 download has the
+; space (it runs in the NMI, so it must be in this bank).
+prog_hole:
+        .include "fetch_a.s"
+        .res 285 - (* - prog_hole), $FF
+.assert * - prog_hole = 285, error, "the hole is v1.7's size"
 
 ; Called by "kill": release resources a program may hold
 prog_cleanup:                   ; A = slot

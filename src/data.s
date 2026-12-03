@@ -103,7 +103,7 @@ str_help:
         .byte "       format", KEY_NL
         .byte "tasks: ps run kill sh wait", KEY_NL
         .byte "math:  calc hex dec rand", KEY_NL
-        .byte "misc:  time up mem poke guess", KEY_NL
+        .byte "misc:  time up mem poke      ", KEY_NL
         .byte "       theme snd ver cls", KEY_NL
         .byte "       reboot diag", KEY_NL
         .byte "basic: basic [FILE]", KEY_NL
@@ -139,38 +139,17 @@ pow10_hi:   .byte >10000, >1000, >100, >10
 name_idle:  .byte "idle", 0
 name_shell: .byte "shell", 0
 name_clock: .byte "clock", 0
-name_count: .byte "count", 0
-str_spin:   .byte "spin", 0
-str_cnt:    .byte "n=", 0
-str_tune:   .byte "tune", 0
-str_ball:   .byte "ball", 0
-
-prog_names:
-        .byte "spin", 0, 0, 0, 0
-        .byte "count", 0, 0, 0
-        .byte "tune", 0, 0, 0, 0
-        .byte "ball", 0, 0, 0, 0
-        .byte 0
-prog_lo:      .lobytes spin_task, count_task, tune_task, ball_task
-prog_hi:      .hibytes spin_task, count_task, tune_task, ball_task
-prog_name_lo: .lobytes str_spin, name_count, str_tune, str_ball
-prog_name_hi: .hibytes str_spin, name_count, str_tune, str_ball
+; v1.7's demo programs' data was here (73 bytes); the demos are programs
+; on the disk now (their own branches).  install's text has the space.
+data_hole_a:
+        .include "install_data.s"
+        .res 73 - (* - data_hole_a), 0
+.assert * - data_hole_a = 73, error, "the hole is v1.7's size"
 
 widget_cols:
         .byte 1, 11, 21
-spin_chars:
-        .byte "|/-", $5C
-
-; Pulse periods (NTSC tuning): rest, C4 D4 E4 F4 G4 A4 B4 C5
-note_lo:    .byte $00, <$1AB, <$17C, <$152, <$13F, <$11C, <$0FD, <$0E2, <$0D5
-note_hi:    .byte $00, >$1AB, >$17C, >$152, >$13F, >$11C, >$0FD, >$0E2, >$0D5
-note_name:  .byte "-CDEFGABC"
-
-; "Ode to Joy" (note index, length in frames), $FF ends
-tune_notes:
-        .byte 3,3,4,5, 5,4,3,2, 1,1,2,3, 3,2,2
-        .byte 3,3,4,5, 5,4,3,2, 1,1,2,3, 2,1,1, 0
-        .byte $FF
-tune_lens:
-        .byte 16,16,16,16, 16,16,16,16, 16,16,16,16, 24,8,32
-        .byte 16,16,16,16, 16,16,16,16, 16,16,16,16, 24,8,32, 32
+; more of the demos' data (94 bytes)
+data_hole_b:
+        .include "install_msgs.s"
+        .res 94 - (* - data_hole_b), 0
+.assert * - data_hole_b = 94, error, "the hole is v1.7's size"

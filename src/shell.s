@@ -350,7 +350,7 @@ cmd_df:
         jsr fs_free_count
         pha
         jsr print_dec8
-        PRINT "/48 blocks free ("
+        PRINT "/36 blocks free ("      ; v1.7: /48
         pla
         jsr blocks_to_bytes
         jsr print_dec16
@@ -662,48 +662,10 @@ cmd_ps:
         bne @l
         rts
 
-cmd_run:
-        jsr get_word
-        bcs @list
-        lda #0
-        sta idx
-@p:     lda idx                 ; compare wordbuf with prog_names[idx*8]
-        asl a
-        asl a
-        asl a
-        tax
-        lda prog_names,x
-        beq @list
-        ldy #0
-@c:     lda prog_names,x
-        cmp wordbuf,y
-        bne @nx
-        inx
-        iny
-        cpy #8
-        bne @c
-        ldx idx
-        lda prog_lo,x
-        sta ptr0
-        lda prog_hi,x
-        sta ptr0+1
-        lda prog_name_lo,x
-        sta ptr1
-        lda prog_name_hi,x
-        sta ptr1+1
-        jsr task_spawn
-        bcs @full
-        pha
-        PRINT "started as task "
-        pla
-        jsr print_dec8
-        jmp newline
-@full:  PRINT {"no free task slot", KEY_NL}
-        rts
-@nx:    inc idx
-        jmp @p
-@list:  PRINT {"run: spin count tune ball", KEY_NL}
-        rts
+cmd_run:                        ; v1.7's run was here (150 bytes): run.s
+        .include "run.s"
+        .res 150 - (* - cmd_run), $FF
+.assert * - cmd_run = 150, error, "the hole is v1.7's size"
 
 cmd_kill:
         jsr kill_parse          ; v1.7: jsr parse_dec (bios2.s)
@@ -1080,7 +1042,7 @@ cmd_names:
         CMD "hex"
         CMD "dec"
         CMD "rand"
-        CMD "guess"
+        CMD "install"           ; v1.7: guess
         CMD "time"
         CMD "up"
         CMD "uptime"
@@ -1121,7 +1083,7 @@ use_20: .byte "format yes", KEY_NL, "erase all files", KEY_NL, 0
 use_21: .byte "sh FILE", KEY_NL, "run each line of FILE as a", KEY_NL, "command. # starts a comment,", KEY_NL, "B stops it. A file named", KEY_NL, "autorun runs at boot (hold a", KEY_NL, "button while booting to skip)", KEY_NL, 0
 use_22: .byte "wait N", KEY_NL, "pause N seconds", KEY_NL, 0
 use_23: .byte "ps", KEY_NL, "list tasks", KEY_NL, 0
-use_24: .byte "run PROGRAM", KEY_NL, "start a background program:", KEY_NL, "spin count tune ball", KEY_NL, 0
+use_24: .byte "run PROGRAM", KEY_NL, "start a background program:", KEY_NL, "programs on the disk", KEY_NL, 0
 use_25: .byte "kill N", KEY_NL, "stop task N (see ps)", KEY_NL, 0
 use_26: .byte "mem ADDR", KEY_NL, "hex dump memory (ADDR in hex)", KEY_NL, 0
 use_27: .byte "poke ADDR VALUE", KEY_NL, "write a byte (hex)", KEY_NL, 0
@@ -1129,7 +1091,7 @@ use_28: .byte "calc A op B", KEY_NL, "16-bit math, op: + - * / %", KEY_NL, 0
 use_29: .byte "hex N", KEY_NL, "decimal to hex", KEY_NL, 0
 use_30: .byte "dec N", KEY_NL, "hex to decimal", KEY_NL, 0
 use_31: .byte "rand [N]", KEY_NL, "random number 0..N-1 (100)", KEY_NL, 0
-use_32: .byte "guess", KEY_NL, "guess-the-number game", KEY_NL, 0
+use_32: .byte "install NAME", KEY_NL, "get a program.", KEY_NL, 0
 use_33: .byte "time [HH:MM]", KEY_NL, "show or set the clock (set it", KEY_NL, "in 24-hour time). 12 or 24", KEY_NL, "hour display: BIOS setup", KEY_NL, 0
 use_34: .byte "up", KEY_NL, "time since power-on", KEY_NL, 0
 use_35: .byte "uptime", KEY_NL, "same as up", KEY_NL, 0

@@ -57,6 +57,7 @@ test: $(ROM)
 	$(PYTHON) tools/check_v17.py $(ROM) tests/ref/nesos-v1.7.nes
 	$(PYTHON) tools/gen_romfiles.py build/nesos.dbg build/nesos.lbl --check build/p2/romfiles.inc
 	$(PYTHON) tests/nav_test.py
+	$(PYTHON) tests/prog_test.py
 	$(PYTHON) tests/nesp_test.py
 	$(PYTHON) tests/famikey_test.py
 	$(PYTHON) tests/test_nesos.py

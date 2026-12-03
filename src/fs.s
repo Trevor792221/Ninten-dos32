@@ -3,8 +3,9 @@
 ;
 ;   $6400  header   "NOSFS",1  (+10 reserved)
 ;   $6410  dir      16 entries x 16 bytes: name[8], first block, size lo/hi
-;   $6510  FAT      48 bytes: next block, FAT_END ($FF) or FAT_FREE ($FE)
-;   $6600  data     48 blocks x 128 bytes (6 KB)
+;   $6510  FAT      36 bytes: next block, FAT_END ($FF) or FAT_FREE ($FE)
+;   $6600  data     36 blocks x 128 bytes (4.5 KB; v1.7 had 48: the last
+;                   12 are program slots now, see nesos.inc)
 ;
 ; Files are read into / written from FILEBUF (max 1 KB).  Directory entries
 ; are written name-byte-0 last so a power loss mid-save leaves no half file.

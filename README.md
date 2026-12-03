@@ -1,13 +1,13 @@
 # Ninten-dos 32
 
-[![Download beta build 11](https://img.shields.io/badge/Download-Beta%20build%2011%20(.nes)-f0a020?style=for-the-badge&logo=github)](https://github.com/Trevor792221/Ninten-dos32/raw/beta/ninten-dos32-build11.nes)
+[![Download beta build 12](https://img.shields.io/badge/Download-Beta%20build%2012%20(.nes)-f0a020?style=for-the-badge&logo=github)](https://github.com/Trevor792221/Ninten-dos32/raw/beta/ninten-dos32-build12.nes)
 
 The button gets the newest beta build from the `beta` branch. What changed
 in it is in [`RELEASE_NOTES.md`](RELEASE_NOTES.md).
 
 **Build numbers.** Every beta build has a number, one more than the build
-before. It's in the ROM's file name (`ninten-dos32-build11.nes`) and in what
-`ver` prints (`NINTEN-DOS 32 beta build 11`). The number is kept in the
+before. It's in the ROM's file name (`ninten-dos32-build12.nes`) and in what
+`ver` prints (`NINTEN-DOS 32 beta build 12`). The number is kept in the
 `BUILD` file. For a new beta build: add 1 to `BUILD`, run `make test`, then
 `make dist`. `make dist` puts the ROM in place of the last one and prints its
 CRC32 and SHA-1 for the release notes. Then update the button above, and
@@ -20,11 +20,43 @@ The nesp32 is an ESP32 on Wi-Fi that answers the console over a serial line,
 and Ninten-dos 32 uses it to keep its clock right.
 
 **Status: beta.** Builds go on the `beta` branch, with the ROM as
-[`ninten-dos32-build11.nes`](ninten-dos32-build11.nes) and what changed in
+[`ninten-dos32-build12.nes`](ninten-dos32-build12.nes) and what changed in
 [`RELEASE_NOTES.md`](RELEASE_NOTES.md). Nothing is released as stable until
 it has been tried on a real console.
 
 ## What's new over NESOS v1.7
+
+* **Programs load from the disk.** Programs are now files on the disk in NXE
+  format (Ninten-dos eXecutable), not code built into the ROM. Type a
+  program's name, or `run NAME`, to start it. `run` on its own lists the
+  programs on the disk, and `dir` shows them as `NAME.NXE`.
+  * Background programs are tasks, as before: up to three at once, each
+    loaded into its own 512-byte slot of the cartridge's RAM and relocated
+    to fit there.
+  * Foreground programs run in the shell's place and can read what you
+    type.
+  * Programs use the OS only through a fixed system call table at `$FD00`,
+    which is the same in every build. So a program built once keeps
+    working on later builds. See [`sdk/README.md`](sdk/README.md) to write
+    one.
+* **The demos and `guess` are programs now.** Each has its own branch,
+  [`program/spin`](../../tree/program/spin),
+  [`program/count`](../../tree/program/count),
+  [`program/tune`](../../tree/program/tune),
+  [`program/ball`](../../tree/program/ball) and
+  [`program/guess`](../../tree/program/guess), with its source and the built
+  `.nxe`. BASIC stays built in. A program needs at most 496 bytes, and BASIC
+  is 3 KB.
+* **Getting a program onto the console:**
+  * **nesp32:** `install NAME` downloads `NAME.nxe` from the program's
+    branch over Wi-Fi and saves it to the disk. `install NAME URL` downloads
+    from any address. GitHub only serves these files while the repository
+    is public, because the nesp32 can't sign in.
+  * **Tape:** `tools/tapewav.py` makes a WAV of the file, in the form
+    `tsave` writes. Record it to a cassette and load it with `tload NAME`.
+* **The disk is 4.5 KB now (was 6 KB).** Its last 12 blocks (1.5 KB) became
+  the three program slots. A v1.7 disk that doesn't use those blocks is kept
+  as it is. One that does is formatted once, at the first boot.
 
 * **The clock sets itself.** With a nesp32 on controller port 2 that is on
   Wi-Fi, the clock is set from the nesp32's network time a moment after
@@ -48,7 +80,7 @@ it has been tried on a real console.
   C:\            the folders, and your own files (the battery-RAM disk)
   C:\SYSTEM      the parts of the OS: KERNEL.SYS, NESP32.SYS, FONT.CHR...
   C:\BIN         the shell's commands, one .COM each
-  C:\APPS        BASIC.EXE and the programs (COUNT.PRG, BALL.PRG...)
+  C:\APPS        BASIC.EXE
   C:\DIAG        NESDIAG.NES
   C:\ROM         BANK0.BIN to BANK7.BIN: the whole ROM, 16 KB a bank
   ```
@@ -62,8 +94,7 @@ it has been tried on a real console.
   address $C577, 2,525 bytes). `type` says what a file is and lists every
   range it takes (`7:C577-CCCA 7:E735-E8DD ...`). A command in `C:\BIN`
   shows where its code starts, and `type ls.com` gives its help. In
-  `C:\APPS` a program runs when you type its name, and in `C:\DIAG`
-  `nesdiag` starts NES-Diag.
+  `C:\DIAG` `nesdiag` starts NES-Diag.
 
   Commands that read or write your files (`new`, `edit`, `rm`, `cp`,
   `echo ... > FILE` and so on) work in `C:\` only. Elsewhere they say
@@ -352,7 +383,7 @@ clock         1.79 MHz  NTSC
 ram           2048 bytes ok
 cart ram      8192 bytes ok
 self test     passed
-disk free     6016 bytes
+disk free     4480 bytes
 nesp32        time synced
 > hour        13
   minute      58

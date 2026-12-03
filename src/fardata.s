@@ -35,16 +35,13 @@ vdir_system:
         VFILE "TAPE",     "SYS", SZ_TAPE,     ds_tape,     ext_TAPE
         VFILE "SHELL",    "SYS", SZ_SHELL,    ds_shell,    ext_SHELL
         VFILE "VIEWER",   "SYS", SZ_VIEWER,   ds_viewer,   ext_VIEWER
+        VFILE "LOADER",   "SYS", SZ_LOADER,   ds_loader,   ext_LOADER
         VFILE "CLOCK",    "SYS", SZ_CLOCK,    ds_clock,    ext_CLOCK
         VFILE "FONT",     "CHR", SZ_FONT,     ds_font,     ext_FONT
         VFILE "STRINGS",  "DAT", SZ_STRINGS,  ds_strings,  ext_STRINGS
         .byte 0
 vdir_apps:
         VFILE "BASIC",    "EXE", SZ_BASIC,    ds_basic,    ext_BASIC
-        VFILE "SPIN",     "PRG", SZ_SPIN,     ds_spin,     ext_SPIN
-        VFILE "COUNT",    "PRG", SZ_COUNT,    ds_count,    ext_COUNT
-        VFILE "TUNE",     "PRG", SZ_TUNE,     ds_tune,     ext_TUNE
-        VFILE "BALL",     "PRG", SZ_BALL,     ds_ball,     ext_BALL
         .byte 0
 vdir_diag:
         VFILE "NESDIAG",  "NES", SZ_NESDIAG,  ds_nesdiag,  ext_NESDIAG
@@ -79,10 +76,7 @@ ds_clock:    .byte "the status bar clock: task 2", KEY_NL, 0
 ds_font:     .byte "the 8x8 font, put in CHR-RAM", KEY_NL, "at power-on", KEY_NL, 0
 ds_strings:  .byte "messages, help and tables", KEY_NL, 0
 ds_basic:    .byte "integer BASIC. type basic", KEY_NL, 0
-ds_spin:     .byte "a spinner. type spin", KEY_NL, 0
-ds_count:    .byte "a counter. type count", KEY_NL, 0
-ds_tune:     .byte "music. type tune", KEY_NL, 0
-ds_ball:     .byte "a bouncing ball. type ball", KEY_NL, 0
+ds_loader:   .byte "loads and runs programs; the", KEY_NL, "system calls at $FD00", KEY_NL, 0
 ds_nesdiag:  .byte "NES-Diag 1.0 hardware test.", KEY_NL, "type nesdiag; RESET returns", KEY_NL, 0
 ds_bank0:    .byte "NES-Diag's code, first half", KEY_NL, 0
 ds_bank1:    .byte "NES-Diag's code, second half", KEY_NL, "(at $C000 when it runs)", KEY_NL, 0

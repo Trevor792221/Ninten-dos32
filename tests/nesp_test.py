@@ -57,8 +57,12 @@ def crc16(data):
 class Nesp32:
     """The far end of the line."""
 
-    def __init__(self, present=True, known=True, seconds=0, latency=900):
+    def __init__(self, present=True, known=True, seconds=0, latency=900, site=None):
         self.present, self.known, self.seconds = present, known, seconds
+        self.site = site or {}          # URL -> (status, body), for HTTP
+        self.url = b''
+        self.fetch = None               # (id, polls left, status, body)
+        self.http_ids = set()
         self.latency = latency          # cycles from a request's end to the reply
         self.edges = [(0, 1)]           # OUT0: (cycle, level)
         self.decoded_to = 0
@@ -130,12 +134,46 @@ class Nesp32:
         elif svc == 0 and op == 4:
             s = self.seconds
             data = [1 if self.known else 0, s & 255, s >> 8 & 255, s >> 16 & 255, s >> 24 & 255]
+        elif svc == 7:
+            data = self.http(op, bytes(payload))
+            data = data[:31]                        # the hello's REPLY_MAX
         else:
             status, data = 0x81, []
         body = [svc, status, seq, len(data)] + data
         c = crc16(bytes(body))
         frame = [0xA5] + body + [c >> 8, c & 255]
         self.reply = (cyc + self.latency, frame)
+
+    def http(self, op, p):
+        """nesp32's HTTP service, from docs/PROTOCOL.md"""
+        def state():
+            if not self.fetch:
+                return [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+            fid, polls, code, body = self.fetch
+            st = 2 if polls > 0 else 4
+            held = min(len(body), 2048)
+            return [st, fid, code & 255, code >> 8, len(body) & 255, len(body) >> 8 & 255, 0, 0,
+                    held & 255, held >> 8, 0, 0]
+        if op == 0:                                 # URL: AT, TEXT
+            at = p[0]
+            self.url = self.url[:at] + p[1:]
+            return [0]
+        if op == 1:                                 # GET: ID
+            fid = p[0]
+            if fid not in self.http_ids:
+                self.http_ids.add(fid)
+                code, body = self.site.get(self.url.decode(), (404, b'not found'))
+                self.fetch = [fid, 3, code, body]
+            return state()
+        if op == 2:                                 # STATE
+            if self.fetch and self.fetch[1] > 0:
+                self.fetch[1] -= 1
+            return state()
+        if op == 3:                                 # READ: OFFSET[2], COUNT
+            off, count = p[0] | p[1] << 8, p[2]
+            body = self.fetch[3][:2048]
+            return [4, p[0], p[1]] + list(body[off:off + count])
+        return []
 
     # ---- nesp32 -> console ----
     def read(self, cyc):
@@ -220,7 +258,7 @@ class Console:
 def net(c, name, n=1):
     base = {'net_state': 0, 'net_wait': 1, 'net_miss': 3, 'net_known': 4, 'net_conv': 5,
             'net_utc': 6, 'date_year': 10, 'date_mon': 12, 'date_day': 13,
-            'date_wday': 14, 'date_dst': 15}[name] + 0x6580
+            'date_wday': 14, 'date_dst': 15}[name] + 0x6590
     v = 0
     for i in range(n):
         v |= c.m[base + i] << (8 * i)
@@ -238,7 +276,7 @@ class Link(unittest.TestCase):
         for _ in range(40):
             worst = max(worst, c.frame())
         self.assertEqual(line.requests[0][:2], (0, 0))
-        self.assertEqual(line.requests[0][2], bytes([1]) + b'ND32' + bytes([1, 0x1F]))
+        self.assertEqual(line.requests[0][2], bytes([1]) + b'ND32' + bytes([1, 0x1F, 0x07]))  # + HTTP
         self.assertEqual(line.requests[1], (0, 4, b''))
         self.assertEqual(net(c, 'net_known'), 1)
         self.assertEqual((c.m[CLK_HOUR], c.m[CLK_MIN], c.m[CLK_SEC]), (6, 34, 56))
@@ -305,16 +343,87 @@ class Link(unittest.TestCase):
         self.assertEqual(c.m[CLK_MIN], 36)
 
     def test_slow_reply(self):
-        line = Nesp32(seconds=NOW, latency=12000)     # 6.7 ms: within the wait
+        line = Nesp32(seconds=NOW, latency=6000)      # 3.4 ms: within the wait (4.15)
         c = Console(line)
         for _ in range(40):
             c.frame()
         self.assertEqual(net(c, 'net_known'), 1)
-        line2 = Nesp32(seconds=NOW, latency=20000)    # past it: never heard
+        line2 = Nesp32(seconds=NOW, latency=9000)     # 5 ms: past it, never heard
         c2 = Console(line2)
         for _ in range(40):
             c2.frame()
         self.assertEqual(net(c2, 'net_known'), 0)
+
+
+F_STATE, FETCH_URL, FILEBUF = 0x65E2, 0x0700, 0x0400
+URL = 'https://raw.githubusercontent.com/Trevor792221/Ninten-dos32/program/spin/spin.nxe'
+
+
+class Download(unittest.TestCase):
+    """install's download: the NMI's part (fetch_a.s, fetch_b.s)"""
+
+    def start(self, line, url=URL):
+        c = Console(line)
+        for _ in range(40):                     # hello, time
+            c.frame()
+        for i, ch in enumerate(url.encode()):
+            c.m[FETCH_URL + i] = ch
+        c.m[F_STATE + 2] = len(url)             # f_urllen
+        c.m[F_STATE + 1] = 0                    # f_at
+        c.m[F_STATE + 11] = 0                   # f_miss
+        c.m[F_STATE + 3] += 1                   # f_id
+        c.m[F_STATE] = 1                        # F_URL
+        return c
+
+    def run_until_done(self, c, frames=600):
+        worst = 0
+        for _ in range(frames):
+            worst = max(worst, c.frame())
+            if c.m[F_STATE] >= 5:
+                break
+        return worst
+
+    def test_download(self):
+        body = bytes(range(256)) * 2 + b'NX-end'
+        line = Nesp32(seconds=NOW, site={URL: (200, body)})
+        c = self.start(line)
+        worst = self.run_until_done(c)
+        self.assertEqual(c.m[F_STATE], 5)
+        self.assertEqual(line.url.decode(), URL)
+        self.assertEqual(bytes(c.m[FILEBUF:FILEBUF + len(body)]), body)
+        self.assertEqual(c.m[F_STATE + 4] | c.m[F_STATE + 5] << 8, len(body))
+        print('\ndownload: worst frame %d cycles' % worst)
+        self.assertLess(worst, 22000)
+
+    def test_not_found(self):
+        line = Nesp32(seconds=NOW, site={})
+        c = self.start(line)
+        self.run_until_done(c)
+        self.assertEqual(c.m[F_STATE], 0x80 + 3)                     # F_EHTTP
+        self.assertEqual(c.m[F_STATE + 8] | c.m[F_STATE + 9] << 8, 404)
+
+    def test_too_big(self):
+        line = Nesp32(seconds=NOW, site={URL: (200, b'x' * 769)})
+        c = self.start(line)
+        self.run_until_done(c)
+        self.assertEqual(c.m[F_STATE], 0x80 + 4)                     # F_EBIG
+
+    def test_no_nesp32(self):
+        line = Nesp32(present=False)
+        c = self.start(line)
+        self.run_until_done(c)
+        self.assertEqual(c.m[F_STATE], 0x80 + 1)                     # F_ENONESP
+
+    def test_time_waits(self):
+        body = b'NX' + bytes(300)
+        line = Nesp32(seconds=NOW, site={URL: (200, body)})
+        c = self.start(line)
+        n = len(line.requests)
+        self.run_until_done(c)
+        self.assertTrue(all(r[0] == 7 for r in line.requests[n:]), 'nothing else meanwhile')
+        for _ in range(4000):
+            c.frame()
+        self.assertEqual(line.requests[-1][:2], (0, 4), 'then the clock again')
 
 
 class LocalTime(unittest.TestCase):
@@ -326,7 +435,7 @@ class LocalTime(unittest.TestCase):
 
     def convert(self, c, t):
         for i in range(4):
-            c.m[0x6586 + i] = t >> (8 * i) & 255
+            c.m[0x6596 + i] = t >> (8 * i) & 255
         c.call('net_local')
         return (net(c, 'date_year', 2), net(c, 'date_mon'), net(c, 'date_day'),
                 c.m[CLK_HOUR], c.m[CLK_MIN], c.m[CLK_SEC], net(c, 'date_wday'))

@@ -91,7 +91,7 @@ DST_RULES  = 4
 FS_DIR     = $6410
 FS_FAT     = $6510
 FS_DATA    = $6600
-FS_NBLK    = 48
+FS_NBLK    = 36                 ; v1.7: 48. Ninten-dos 32 gives 12 to programs
 FS_NDIR    = 16
 FS_BLKSZ   = 128
 FAT_END    = $FF
@@ -108,6 +108,17 @@ KBQ        = $63E4              ; 8-entry ASCII queue
 ; $6540-$65FF is not part of the filesystem.  None of it needs to survive a
 ; reset; net_init clears what must start at 0.
 NESP_WRAM  = $6540
+
+; ---- programs (prog.s) -----------------------------------------------------
+; The disk is 36 blocks (4.5 KB) in place of v1.7's 48; the 1.5 KB that
+; were its last 12 blocks are three slots for loaded programs, one for each
+; user task (3, 4, 5).  A slot's last 16 bytes are the loader's.
+PROG_BASE  = $7800              ; task 3's slot; 4 at $7A00, 5 at $7C00
+PROG_SIZE  = $0200
+PROG_INFO  = $01F0              ; in a slot: the program's name (9 bytes)
+PROG_ENTRY = $01FA              ; and its entry address
+PROG_MAX   = PROG_INFO          ; a program's code and data, at most
+LD         = $6534              ; $6534-$653F: the loader's (was FAT 36-47)
 
 ; ---- shell buffers in spare WRAM after the filesystem -----------------------
 SCRIPTBUF  = $7E00              ; running script
@@ -237,7 +248,7 @@ far_n          = $63EC          ; far.s: bytes to copy
 far_x          = $63ED          ; far.s: far_print's place
 
 ; ---- directories (nav.s): spare WRAM after the nesp32 link's ---------------
-NAV        = NESP_WRAM + $70    ; $65B0-$65DF
+NAV        = NESP_WRAM + $74    ; $65B4-$65E1
 nav_cwd    = NAV + 0            ; 0 C:\, 1 SYSTEM, 2 BIN, 3 APPS, 4 DIAG
 
 ; $80-$FF  BASIC interpreter (basic.s)

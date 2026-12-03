@@ -127,6 +127,31 @@ class Sim:
         self.press(NES_INPUT_START)
         self.settle(settle)
 
+    def put_file(self, name, data):
+        """Write a file onto the disk (NOSFS in WRAM) as fs_save would."""
+        FS_DIR, FS_FAT, FS_DATA, NBLK, NDIR = 0x6410, 0x6510, 0x6600, 36, 16
+        nes = self.nes
+        free = [b for b in range(NBLK) if nes[FS_FAT + b] == 0xFE]
+        need = max(1, (len(data) + 127) // 128)
+        assert len(free) >= need, 'disk full'
+        blocks = free[:need]
+        for i, b in enumerate(blocks):
+            chunk = data[i * 128:(i + 1) * 128]
+            for j, v in enumerate(chunk):
+                nes[FS_DATA + b * 128 + j] = v
+            nes[FS_FAT + b] = blocks[i + 1] if i + 1 < len(blocks) else 0xFF
+        for e in range(NDIR):
+            if nes[FS_DIR + e * 16] == 0:
+                break
+        else:
+            raise AssertionError('directory full')
+        base = FS_DIR + e * 16
+        nes[base + 8] = blocks[0]
+        nes[base + 9] = len(data) & 0xFF
+        nes[base + 10] = len(data) >> 8
+        for j in range(7, -1, -1):          # name byte 0 last
+            nes[base + j] = ord(name[j]) if j < len(name) else 0
+
     def kbd(self, text, settle=40):
         """Type through the Family BASIC keyboard queue (much faster than
         the on-screen keyboard).  '\\n' is RETURN."""

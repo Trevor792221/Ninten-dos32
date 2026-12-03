@@ -39,122 +39,13 @@ bios_check:
 
 bios:
         jmp bios2               ; Ninten-dos 32's BIOS (bios2.s)
-        PRINT {"NINTEN-DOS BIOS SETUP", KEY_NL, KEY_NL}
-        PRINT "cpu        "
-        lda post_cpu_id
-        bne :+
-        PRINT {"Ricoh 2A03", KEY_NL}
-        jmp @clk
-:       PRINT {"6502", KEY_NL}
-@clk:   PRINT "clock      "
-        ldx region
-        lda bios_mhz_lo,x
-        sta ptr1
-        lda bios_mhz_hi,x
-        sta ptr1+1
-        jsr print_str
-        PRINT {KEY_NL, "ram        2048 bytes ok", KEY_NL}
-        PRINT {"cart ram   8192 bytes ok", KEY_NL}
-        PRINT {"self test  passed", KEY_NL}
-        PRINT "disk free  "
-        lda fs_fresh            ; keep "disk formatted" for the banner
-        pha
-        jsr fs_mount
-        pla
-        ora fs_fresh
-        sta fs_fresh
-        jsr fs_free_count
-        jsr blocks_to_bytes
-        jsr print_dec16
-        PRINT {" bytes", KEY_NL, KEY_NL}
-        PRINT {"  hour", KEY_NL, "  minute", KEY_NL, "  clock", KEY_NL, "  diagnostics", KEY_NL, "  exit", KEY_NL, KEY_NL}
-        PRINT "time now   "
 
-        lda #0                  ; help along the bottom
-        sta tmp2
-        ldy #KB_TOP+1
-        lda #<str_bios_k1
-        ldx #>str_bios_k1
-        jsr bios_line
-        ldy #KB_TOP+2
-        lda #<str_bios_k2
-        ldx #>str_bios_k2
-        jsr bios_line
-        ldy #KB_TOP+3
-        lda #<str_bios_k3
-        ldx #>str_bios_k3
-        jsr bios_line
-
-        lda #0
-        sta bios_sel
-        sta bios_wait
-        jsr bios_values
-:       lda #1                  ; wait for SELECT + START to be let go, and
-        jsr sleep               ; forget those presses
-        lda pad_cur
-        bne :-
-:       jsr pad_pop
-        bne :-
-@loop:  jsr pad_pop
-        bne @key
-        lda #1
-        jsr sleep
-        inc bios_wait           ; refresh the live clock 6 times a second
-        lda bios_wait
-        cmp #10
-        bcc @loop
-        lda #0
-        sta bios_wait
-        jsr bios_now
-        jmp @loop
-@key:   sta bios_btn
-        and #BTN_UP
-        beq :+
-        dec bios_sel
-        bpl @redraw
-        lda #BI_ITEMS-1
-        sta bios_sel
-        jmp @redraw
-:       lda bios_btn
-        and #BTN_DOWN
-        beq :+
-        inc bios_sel
-        lda bios_sel
-        cmp #BI_ITEMS
-        bcc @redraw
-        lda #0
-        sta bios_sel
-        jmp @redraw
-:       lda bios_btn
-        and #BTN_START
-        bne @exit
-        lda bios_btn
-        and #BTN_A
-        beq :+
-        lda bios_sel
-        cmp #BI_EXIT
-        beq @exit
-        cmp #BI_DIAG
-        bne :+
-        jmp diag_boot
-:       lda bios_btn
-        and #BTN_RIGHT|BTN_LEFT
-        beq @loop
-        jsr bios_change
-@redraw:
-        jsr bios_values
-        jmp @loop
-
-@exit:  jsr term_clear
-        ldy #KB_TOP
-:       lda #' '
-        jsr fill_row
-        iny
-        cpy #HINT_ROW+2
-        bne :-
-:       jsr pad_pop             ; drop presses left in the queue
-        bne :-
-        rts
+; v1.7's BIOS screen was here (477 bytes); bios2.s has Ninten-dos 32's.
+; The program loader has the space.
+bios_hole:
+        .include "prog_load.s"
+        .res 477 - (* - bios_hole), $FF
+.assert * - bios_hole = 477, error, "the hole is v1.7's size"
 
 ; Put the string A (lo) / X (hi) on screen row Y, column 2
 bios_line:
@@ -215,52 +106,12 @@ bios_at:
         sty term_row
         rts
 
-; Redraw the menu: cursor, hour, minute, clock format, live time
-bios_values:
-        lda #0
-        sta bios_wait
-        ldx #0                  ; '>' on the selected item
-:       txa
-        clc
-        adc #BI_TOP
-        sta term_row
-        lda #0
-        sta term_col
-        lda #' '
-        cpx bios_sel
-        bne :+
-        lda #'>'
-:       jsr term_putc
-        inx
-        cpx #BI_ITEMS
-        bne :--
-        ldx #11
-        ldy #BI_TOP+BI_HOUR
-        jsr bios_at
-        jsr bios_hour
-        PRINT "   "
-        ldx #11
-        ldy #BI_TOP+BI_MIN
-        jsr bios_at
-        lda clk_min
-        jsr print_dec2
-        ldx #11
-        ldy #BI_TOP+BI_FMT
-        jsr bios_at
-        lda SET_FLAGS
-        and #SET_12H
-        bne :+
-        PRINT "24-hour"
-        jmp bios_now
-:       PRINT "12-hour"
-        ; fall through
-bios_now:
-        ldx #11
-        ldy #BI_NOW
-        jsr bios_at
-        jsr print_time
-        PRINT "  "
-        rts
+; v1.7's bios_values and bios_now were here (117 bytes): the rest of
+; install has the space
+bios_hole2:
+        .include "install_more.s"
+        .res 117 - (* - bios_hole2), $FF
+.assert * - bios_hole2 = 117, error, "the hole is v1.7's size"
 
 ; Print the hour for the menu: "13", or "01 PM" with a 12-hour clock
 bios_hour:

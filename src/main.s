@@ -28,3 +28,4 @@
         .include "far.s"
         .include "fardata.s"
         .include "view.s"
+        .include "prog.s"

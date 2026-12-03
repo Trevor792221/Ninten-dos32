@@ -442,47 +442,10 @@ cmd_rand:
         jmp newline
 
 ; guess: guess a number from 1 to 100
-cmd_guess:
-        lda #100
-        sta num
-        lda #0
-        sta num+1
-        jsr rand_below
-        ldx tmp0
-        inx
-        stx gtarget
-        lda #0
-        sta gtries
-        PRINT {"I picked 1-100. q quits", KEY_NL}
-@loop:  PRINT "guess? "
-        jsr readline
-        lda linebuf
-        cmp #'q'
-        bne :+
-        PRINT "it was "
-        lda gtarget
-        jsr print_dec8
-        jmp newline
-:       lda #0
-        sta ap
-        jsr parse_dec
-        bcs @loop
-        inc gtries
-        lda num+1
-        bne @high
-        lda num
-        cmp gtarget
-        beq @win
-        bcs @high
-        PRINT {"too low", KEY_NL}
-        jmp @loop
-@high:  PRINT {"too high", KEY_NL}
-        jmp @loop
-@win:   PRINT "got it in "
-        lda gtries
-        jsr print_dec8
-        PRINT {" tries!", KEY_NL}
-        rts
+cmd_guess:                      ; v1.7's guess; "install" now (174 bytes)
+        .include "install.s"
+        .res 174 - (* - cmd_guess), $FF
+.assert * - cmd_guess = 174, error, "the hole is v1.7's size"
 
 ; help [CMD]
 cmd_help:

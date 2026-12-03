@@ -193,7 +193,11 @@ deny:   .byte 0,0,0,0,0,0,0         ; help cls ver ls dir cat type
         .byte 0                       ; echo (see above)
         .byte 1,1,1,1,1,1,1,1         ; cp copy mv ren rm del wc grep
         .byte 0,1,1                   ; df format sh
-        .repeat 17                    ; wait .. reboot
+        .repeat 10                    ; wait .. rand
+        .byte 0
+        .endrepeat
+        .byte 1                       ; install (v1.7: guess)
+        .repeat 6                     ; time .. reboot
         .byte 0
         .endrepeat
         .byte 0,1,1,0                 ; basic (see above) tsave tload diag
@@ -246,31 +250,12 @@ ext_command:
         pla
         pla
         jmp cmd_cd
-@apps:  lda nav_cwd             ; a program, by name, in its folder
-        cmp #D_APPS
-        bne @diag
-        ldx #0
-@p:     lda prog_names,x
-        beq @no
-        ldy #0
-:       lda prog_names,x
-        cmp wordbuf,y
-        bne @np
-        inx
-        iny
-        cpy #8
-        bne :-
-        lda #0                  ; v1.7's run, from the start of the line
-        sta ap
+@apps:  jsr run_program         ; a program on the disk, by its name
+        bcs :+
         pla
         pla
-        jmp cmd_run
-@np:    txa
-        and #$F8
-        clc
-        adc #8
-        tax
-        bne @p
+        rts
+:       lda nav_cwd
 @diag:  cmp #D_DIAG
         bne @no
         lda #<ext_nesdiag
@@ -305,7 +290,7 @@ ext_view:    .byte "view", 0
 ; v1.7's help list, and a line for ours
 help_all:
         jsr print_str
-        PRINT {"dirs:  cd dir tree view date", KEY_NL}
+        PRINT {"dirs:  cd dir tree view date", KEY_NL, "progs: run NAME  install NAME", KEY_NL}
         rts
 
 ; help CMD: v1.7's lookup, then ours (and dir's new text)
@@ -589,7 +574,14 @@ nav_get:
         lda (ptr0),y
         sta ent_size+1
         jsr ext_none
-        lda #K_USER
+        jsr is_program          ; a program: NAME.NXE
+        bne :++
+        ldx #2
+:       lda nxe,x
+        sta ent_ext,x
+        dex
+        bpl :-
+:       lda #K_USER
         sta ent_kind
         clc
         rts
@@ -660,6 +652,7 @@ nav_get:
         clc
         rts
 com:    .byte "COM"
+nxe:    .byte "NXE"
 ; the folders' tables, in bank 5 (these pointers must not be: nav reads
 ; them before it reads bank 5)
 vdir_lo: .lobytes vdir_system, 0, vdir_apps, vdir_diag, vdir_rom

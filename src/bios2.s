@@ -29,6 +29,7 @@ B2_COL    = 14                  ; column of the values
 ; v1.7's check, then the zone and rule (new, or from a WRAM that only v1.7
 ; has used, whose reserved bytes may hold anything)
 settings_check2:
+        jsr disk_36
         jsr settings_check
         lda SET_MAGIC2_AT
         cmp #SET_MAGIC2
@@ -53,6 +54,41 @@ settings_check2:
 @zero:  lda #0
         sta SET_TZ
 @ok:    rts
+
+; v1.7's disk had 48 blocks; Ninten-dos 32's has 36, and the last 12 are
+; program slots.  A v1.7 disk that uses none of them is kept as it is;
+; one that does is formatted when it is mounted (its magic is spoiled
+; here).  Done once: DISK36_AT says so.
+DISK36_AT = FS_HDR + 14
+DISK36    = 36
+disk_36:
+        lda DISK36_AT
+        cmp #DISK36
+        beq @r
+        ldx #47-36              ; the old FAT's blocks 36-47: all free?
+:       lda FS_FAT+36,x
+        cmp #FAT_FREE
+        bne @spoil
+        dex
+        bpl :-
+        ldx #0                  ; and no file starts in them
+:       jsr fs_entry
+        ldy #0
+        lda (ptr0),y
+        beq :+
+        ldy #8
+        lda (ptr0),y
+        cmp #FS_NBLK
+        bcs @spoil
+:       inx
+        cpx #FS_NDIR
+        bne :--
+        beq @done
+@spoil: lda #0
+        sta FS_HDR
+@done:  lda #DISK36
+        sta DISK36_AT
+@r:     rts
 
 bios2:
         jsr term_clear
