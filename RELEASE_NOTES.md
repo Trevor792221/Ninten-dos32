@@ -1,3 +1,53 @@
+## Ninten-dos 32 build 17
+
+### New: the RAM is really counted at power-on
+
+Before, the self test checked every byte of 2 KB of internal RAM and 8 KB
+of cartridge RAM, but the sizes it showed were fixed text. Now they're
+found (`memsize.s`), so a console with expanded internal RAM shows it, and
+cartridge RAM that's smaller than it should be is caught.
+
+* **Internal RAM: 2, 4 or 8 KB.** Each 2 KB part of `$0000-$1FFF` gets a
+  marker, the last part first. A part that still holds its own marker is
+  real RAM, not the part below it repeated, as a stock NES's 2 KB is. The
+  markers only ever land on `$003F`, a byte nothing uses yet.
+* **The expansion is tested too:** RAM past `$07FF` gets the same tests as
+  the first 2 KB (`$55` and `$AA` in every byte, then a value of its own in
+  every byte, which catches two addresses on one byte). A fault stops the
+  console with `internal RAM error at $1200` and the like.
+* **Cartridge RAM must be all 8 KB.** A smaller chip repeated stops the
+  console with `cartridge WRAM error at $6800`. The markers are put back,
+  so the disk is untouched.
+* **The boot screen, the BIOS and the shell's first line show what was
+  found:** `ram ........ 8K ok`, `ram           8192 bytes ok` and
+  `RAM 16K` on a console with 8 KB inside. A stock console shows what it
+  did before.
+* Ninten-dos 32 still uses only the first 2 KB of internal RAM itself.
+
+### Tested
+
+* `tests/memsize_test.py` boots the ROM on py65 with MMC1 and 2 KB
+  (repeated), 4 KB and 8 KB of internal RAM, a stuck byte and two aliased
+  pages in the expansion, 2 KB of cartridge RAM, and checks the disk's bytes
+  are the same after the self test.
+* `tests/mmc1_boot.py` (all 256 mapper power-on states) runs in `make test`
+  now.
+* All the other tests still pass.
+
+### Download
+
+| File | What it is |
+|------|------------|
+| **`ninten-dos32-build17.nes`** | The ROM. Mapper 1 (MMC1 / SNROM), 128 KB PRG, 8 KB CHR-RAM, 8 KB battery PRG-RAM. |
+
+| | |
+|---|---|
+| Size | 131,088 bytes |
+| CRC32 | `895162C9` |
+| SHA-1 | `6f506cec32cd312fddfcae1abd030bd6baaae733` |
+
+---
+
 ## Ninten-dos 32 build 16
 
 ### Fixed: XS-1 and the Bluetooth keyboard shared 16 bytes

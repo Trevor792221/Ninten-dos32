@@ -66,6 +66,8 @@ test: $(ROM)
 	$(PYTHON) tests/famikey_test.py
 	$(PYTHON) tests/xs_test.py
 	$(PYTHON) tests/xs_shell_test.py
+	$(PYTHON) tests/memsize_test.py
+	$(PYTHON) tests/mmc1_boot.py
 	$(PYTHON) tests/test_nesos.py
 
 clean:

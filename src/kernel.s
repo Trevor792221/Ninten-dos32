@@ -170,7 +170,7 @@ reset:
 @fps:   stx fps
 
         ; --- self test, part 2: cartridge WRAM and the CPU ---
-        jsr post_wram
+        jsr post_mem            ; v1.7: post_wram (and the RAM's size, memsize.s)
         jsr post_cpu
 
         ; --- upload font to CHR-RAM (both pattern tables) ---

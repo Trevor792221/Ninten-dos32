@@ -27,7 +27,7 @@ import sys
 # OS file -> source files whose code it is
 FILES = {
     'KERNEL':   ['src/kernel.s', 'src/ext.s', 'src/banks.s', 'src/main.s', 'src/nesos.inc'],
-    'POST':     ['src/post.s'],
+    'POST':     ['src/post.s', 'src/memsize.s'],
     'BOOT':     ['src/boot.s'],
     'BIOS':     ['src/bios.s', 'src/bios2.s'],
     'VIDEO':    ['src/video.s'],

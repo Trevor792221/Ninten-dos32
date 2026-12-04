@@ -1,13 +1,13 @@
 # Ninten-dos 32
 
-[![Download beta build 16](https://img.shields.io/badge/Download-Beta%20build%2016%20(.nes)-f0a020?style=for-the-badge&logo=github)](https://github.com/Trevor792221/Ninten-dos32/raw/beta/ninten-dos32-build16.nes)
+[![Download beta build 17](https://img.shields.io/badge/Download-Beta%20build%2017%20(.nes)-f0a020?style=for-the-badge&logo=github)](https://github.com/Trevor792221/Ninten-dos32/raw/beta/ninten-dos32-build17.nes)
 
 The button gets the newest beta build from the `beta` branch. What changed
 in it is in [`RELEASE_NOTES.md`](RELEASE_NOTES.md).
 
 **Build numbers.** Every beta build has a number, one more than the build
-before. It's in the ROM's file name (`ninten-dos32-build16.nes`) and in what
-`ver` prints (`NINTEN-DOS 32 beta build 16`). The number is kept in the
+before. It's in the ROM's file name (`ninten-dos32-build17.nes`) and in what
+`ver` prints (`NINTEN-DOS 32 beta build 17`). The number is kept in the
 `BUILD` file. For a new beta build: add 1 to `BUILD`, run `make test`, then
 `make dist`. `make dist` puts the ROM in place of the last one and prints its
 CRC32 and SHA-1 for the release notes. Then update the button above, and
@@ -20,7 +20,7 @@ The nesp32 is an ESP32 on Wi-Fi that answers the console over a serial line,
 and Ninten-dos 32 uses it to keep its clock right.
 
 **Status: beta.** Builds go on the `beta` branch, with the ROM as
-[`ninten-dos32-build16.nes`](ninten-dos32-build16.nes) and what changed in
+[`ninten-dos32-build17.nes`](ninten-dos32-build17.nes) and what changed in
 [`RELEASE_NOTES.md`](RELEASE_NOTES.md). Nothing is released as stable until
 it has been tried on a real console.
 
@@ -355,12 +355,22 @@ header). It has these parts:
   * The CHR-RAM upload happens with rendering off.
 * **Power-on self test.** Every boot checks the hardware before the OS
   starts, and the shell's first line reports the result
-  (`self test ok: CPU 2A03 RAM 10K`).
+  (`self test ok: CPU 2A03 RAM 10K`, internal and cartridge RAM together).
   * **Internal RAM** (2 KB): every byte gets `$55` and `$AA`, then a unique
     value per byte catches address-line faults. This test uses registers
     only, because the RAM it tests can't be trusted yet.
   * **Cartridge WRAM** (8 KB): the same `$55`/`$AA` test, but each byte is
     saved and put back, so the files in battery-backed RAM are kept.
+  * **How much RAM there is** (`memsize.s`). Each 2 KB part of
+    `$0000-$1FFF` and of `$6000-$7FFF` gets a marker, last part first; a
+    part that still holds its own marker is real RAM, not the one below it
+    repeated. So an expanded console's internal RAM is found as 4 or 8 KB
+    (a stock NES's 2 KB is repeated four times), and the RAM past `$07FF`
+    then gets the same `$55`/`$AA` and own-value tests. Cartridge RAM must
+    be all 8 KB, or the console stops with `cartridge WRAM error at $6800`;
+    its markers are put back, so the disk is kept. The boot screen, the BIOS
+    and the shell's first line show what was found (`RAM 16K` with 8 KB
+    inside). Ninten-dos 32 itself uses only the first 2 KB of internal RAM.
   * **CPU**: nine groups of instruction tests (loads, ADC, SBC, shifts,
     logic and BIT, compares, increment/decrement, addressing modes, stack and
     subroutines) compare results and N/V/Z/C flags with known values. It
