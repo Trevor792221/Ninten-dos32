@@ -21,7 +21,7 @@ Earlier versions of this spec are in this branch's history: the
 expansion-port design (`fb9e774`) and a tape-jack design built on `vidin`'s
 signal (`fd299cb`).
 
-![Wiring diagram](wiring.svg)
+[![XS-1 wiring: the whole schematic](wiring.png)](wiring.png)
 
 ## Contents
 

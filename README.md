@@ -12,7 +12,9 @@ itself. Ninten-dos 32 sends it requests as a tone on the keyboard's SAVE
 jack, and XS-1 answers into the LOAD jack. On the console its card is drive
 `D:\`, and `jacktest` and `xs` test the link.
 
-![XS-1 wiring](wiring.svg)
+[![XS-1 wiring: the whole schematic](wiring.png)](wiring.png)
+
+*The whole schematic. Click it for full size, or see [`wiring.svg`](wiring.svg).*
 
 **Status:** the firmware builds for the Pico and the Pico 2, and its code is
 tested on a computer. Nothing has been built or tried on real hardware yet.
@@ -40,9 +42,9 @@ tested on a computer. Nothing has been built or tried on real hardware yet.
 |---|---|
 | [`downloads/`](downloads/) | the firmware for a Pico and a Pico 2 (`.uf2`), and the wiring guide (PDF) |
 | [`SPEC.md`](SPEC.md) | the spec: the hardware, and XSP, its protocol on the tape jacks |
-| [`wiring.svg`](wiring.svg) | the whole schematic on one sheet |
+| [`wiring.png`](wiring.png), [`wiring.svg`](wiring.svg) | the whole schematic on one sheet, as a picture and as a drawing |
 | [`firmware/xs1/`](firmware/xs1/) | the firmware's source, how to build it, its serial commands and tests |
-| [`guide/`](guide/) | the wiring guide's source: `python3 guide/make_guide.py` makes the PDF and `wiring.svg` |
+| [`guide/`](guide/) | the wiring guide's source: `python3 guide/make_guide.py` makes the PDF, `wiring.svg` and `wiring.png` |
 
 The ROM, Ninten-dos 32, is on the
 [`beta`](https://github.com/Trevor792221/Ninten-dos32/tree/beta) branch.

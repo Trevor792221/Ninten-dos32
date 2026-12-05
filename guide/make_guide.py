@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
 """Make XS-1's wiring guide (../downloads/XS-1-wiring-guide.pdf) and its
-one-sheet schematic (../wiring.svg).
+one-sheet schematic (../wiring.svg, and ../wiring.png for web pages).
 
     python3 guide/make_guide.py
 
-Needs Google Chrome or Chromium (headless, to print the PDF).  The
-schematics are drawn in schematics.py.
+Needs Google Chrome or Chromium (headless: it prints the PDF and draws the
+PNG, so both use the same fonts).  The schematics are drawn in schematics.py.
 """
 import os
 import shutil
@@ -304,7 +304,20 @@ def main():
     subprocess.run([chrome(), "--headless", "--no-sandbox", "--disable-gpu",
                     "--no-pdf-header-footer", "--print-to-pdf=" + pdf, "file://" + src],
                    check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-    print("wrote", pdf, "and wiring.svg")
+    # the same sheet as a picture, 1.5 x its size (2460 x 1950)
+    svg = os.path.join(ROOT, "wiring.svg")
+    page = os.path.join(HERE, "wiring-png.html")
+    with open(page, "w") as f:
+        f.write('<!DOCTYPE html><html><body style="margin:0;background:#fff">'
+                '<img src="file://%s" style="display:block;width:1640px;height:1300px">'
+                '</body></html>' % svg)
+    png = os.path.join(ROOT, "wiring.png")
+    subprocess.run([chrome(), "--headless", "--no-sandbox", "--disable-gpu",
+                    "--hide-scrollbars", "--force-device-scale-factor=1.5",
+                    "--window-size=1640,1300", "--screenshot=" + png, "file://" + page],
+                   check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    os.remove(page)
+    print("wrote", pdf, ", wiring.svg and wiring.png")
 
 
 if __name__ == "__main__":
