@@ -332,11 +332,17 @@ a PC.
 * FAT32 (or FAT16), formatted on a PC.
 * XS-1 sees only the folder **`/ND32/`** and makes it if it isn't there.
   Anything else on the card is left alone.
-* Long names and names that don't fit 8.3 aren't listed.
+* Long names and names that don't fit 8.3 aren't listed. Lower case on the
+  card is fine: `game.nxe` is listed as `GAME.NXE`.
 * Programs go on from a PC: copy `GAME.NXE` into `/ND32/`.
-* Writes go to the card at once, and a file is closed on `CLOSE`, after 2
-  seconds without a request, and when the card is pulled. Wait for the LED
-  to go out before switching off after a write.
+* Writes are written out on `CLOSE`, after 2 seconds without a request, and
+  before a rename or delete; a pulled card loses its open handles. The LED
+  is on while a file is open for writing: wait for it to go out before
+  pulling the card or switching off.
+* 4 handles at most: `OPEN` and `CREATE` answer `BADHANDLE` when all are in
+  use.
+* `/ND32/XS1.CFG` with `maxprofile=0` holds `HELLO` at profile 0.
+* While the card works, XS-1 plays the preamble (section 5, step 4).
 
 ## 8. Ninten-dos 32 side
 
@@ -389,10 +395,9 @@ direction:
 | `jacktest` | XS-1 (`SWEEP` 0, or its button), or a phone as before, into LOAD | the console, as `linktest` did |
 | `jacktest out` | the console, on OUT0 out of SAVE | XS-1 (`SWEEP` 1), which replies with its results, or sends them on USB serial before the reply path works |
 
-The speed-test firmware in [`firmware/speedtest/`](firmware/speedtest/)
-runs these steps without an SD card. It also answers five test-only commands
-(`$40`–`$44`: ECHO, PATTERN, STATS, SETPROFILE, CLEARSTATS), listed in its
-README.
+The firmware in [`firmware/xs1/`](firmware/xs1/) runs these steps, with or
+without a card in. It also answers six test-only commands (`$40`–`$45`:
+ECHO, PATTERN, STATS, SETPROFILE, CLEARSTATS, TIME), listed in its README.
 
 1. **Loopback on the bench.** GP3 through the output stage into the input
    stage: the Pico reads back its own packets.

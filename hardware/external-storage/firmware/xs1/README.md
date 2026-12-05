@@ -1,41 +1,71 @@
-# XS-1 speed test firmware
+# XS-1 firmware
 
-Firmware for the XS-1's Raspberry Pi Pico that tests the link **without the
-SD card**. It speaks XSP (../../README.md, sections 3–6) and answers every
-request except the file commands, which reply `NOCARD`. It also has a command
-line on USB serial for the tests that need no console program.
+Firmware for XS-1's Raspberry Pi Pico. It speaks XSP (../../README.md,
+sections 3–6) on the tape jacks and keeps the console's files on a
+**microSD card**, in its `/ND32/` folder. The **speed tests** are all still
+here, and work with or without a card. A command line on USB serial runs
+the tests that need no console program and shows what's on the card.
 
-**Status:** not yet run on a Pico, and not yet compiled for one: the ARM
-compiler couldn't be downloaded where this was written. The XSP code
-(`xsp.c`) passes its host tests (`test/`), the PIO programs (`edges.pio`)
-assemble with the SDK's `pioasm`, and `main.c` was checked against stand-in
-SDK headers. Expect a first build to need small fixes.
+**Status:** builds for the Pico and the Pico 2 with no warnings in its own
+files (Pico SDK 2.1.1, Arm GCC 14.2.1). Not yet run on a Pico. The host
+tests in `test/` pass: the protocol code, and the file commands on a FAT
+disk image in memory.
 
 ## Build and flash
 
-Needs the [Pico SDK](https://github.com/raspberrypi/pico-sdk) (2.x) and
-`arm-none-eabi-gcc`.
+Needs the [Pico SDK](https://github.com/raspberrypi/pico-sdk) (2.x, with its
+`lib/tinyusb` submodule) and `arm-none-eabi-gcc`. The card's library,
+carlk3's [no-OS-FatFS-SD-SDIO-SPI-RPi-Pico](https://github.com/carlk3/no-OS-FatFS-SD-SDIO-SPI-RPi-Pico)
+(v3.6.2, with elm-chan's FatFs in it), is fetched by cmake.
 
 ```sh
-cmake -B build -DPICO_SDK_FETCH_FROM_GIT=on     # or set PICO_SDK_PATH
+cmake -B build -DPICO_SDK_FETCH_FROM_GIT=on     # or -DPICO_SDK_PATH=...
 cmake --build build
 ```
 
-Hold BOOTSEL while plugging the Pico in, and copy
-`build/xs1_speedtest.uf2` onto the drive that appears. Then open its USB
-serial port in any terminal (115200, though USB ignores the speed) and type
-`help`.
+With no network, give it a copy of the library:
+`-DFATFS_PICO_PATH=/path/to/no-OS-FatFS-SD-SDIO-SPI-RPi-Pico`.
+
+Hold BOOTSEL while plugging the Pico in, and copy `build/xs1.uf2` onto the
+drive that appears. Then open its USB serial port in any terminal (115200,
+though USB ignores the speed) and type `help`.
 
 * **Pico W:** add `-DPICO_BOARD=pico_w`. Its LED isn't on a GPIO, so there's
   no LED; everything else is the same.
 * **Pico 2:** add `-DPICO_BOARD=pico2`. The timing follows the system clock,
   whatever it is.
 
+## The card
+
+* **FAT32 or FAT16**, formatted on a PC. XS-1 makes `/ND32/` if it isn't
+  there and leaves the rest of the card alone.
+* **Names:** only files in `/ND32/` whose names fit 8.3 are listed and can be
+  opened (`GAME.NXE`; lower case on the card is fine, the console sees upper
+  case). Folders, and names that don't fit, are left out of `DIR`; `ls`
+  shows them anyway, marked.
+* **Wiring:** SPI0, GP16 MISO, GP17 CS, GP18 SCK, GP19 MOSI, at 12.5 MHz
+  (`hw_config.c`). A bare 3.3 V microSD module, from the Pico's 3V3 pin. No
+  card-detect pin: a card is found by mounting it, at power-on, on every
+  `HELLO`, and every 2 seconds when a file command finds none.
+* **Writes** go to the card's buffers at once and are written out after 2
+  seconds without a request, on `CLOSE`, and before a rename or delete. The
+  LED is on while a file is open for writing: wait for it to go out before
+  pulling the card or the power.
+* **Pulled out:** the next file command answers `NOCARD`, the open handles
+  are gone, and the card is mounted again when it's back.
+* **`/ND32/XS1.CFG`**, a text file: `maxprofile=0` stops `HELLO` from picking
+  profile 1 on a console where it loses packets.
+* **While the card works**, XS-1 plays preamble halves on LOAD (a DMA
+  channel feeding the PIO), so the console hears "busy" instead of silence
+  and doesn't time out. The reply follows on straight after.
+* **Dates:** `SETDATE` sets the Pico's clock, and new and written files get
+  that date and time.
+
 ## Wiring
 
 As `../../wiring.svg`: the comparator stage from the SAVE jack into **GP2**,
 **GP3** through the divider and capacitor into the LOAD jack, a button from
-**GP15** to GND. Powered from USB. No SD card.
+**GP15** to GND, and the microSD module on SPI0. Powered from USB.
 
 For the bench test (`loop`), a wire from GP3 to GP2 is enough: no console,
 no stages.
@@ -55,17 +85,19 @@ no stages.
 | `loop` *N* | loopback: *N* 512-byte packets each way through a wire from GP3 to GP2, decoded on the Pico |
 | `raw` | prints every half cycle heard on SAVE, in µs |
 | `clear` | zeroes the counters |
+| `card` | mounts the card if it can, and shows the free space |
+| `ls` | what's in `/ND32/`, and which files the console sees |
 
 The button plays `sweep`. Between commands, XSP requests from the console are
 answered all the time; each one is printed.
 
 ## XSP requests it answers
 
-The protocol's own commands (README section 6) plus five for testing:
+The protocol's own commands (README section 6), and six for testing:
 
 | Code | Command | Arguments | Reply data |
 |---|---|---|---|
-| `$01` | HELLO | as the spec | as the spec; flags say no card |
+| `$01` | HELLO | as the spec | as the spec: flags bit 0 = card in, free KB, the profile |
 | `$0C` | SWEEP | bit 0: 0 = XS-1 plays the sweep, 1 = XS-1 measures the console's; bit 1: wide | a reply at once; for 1, a second reply after the sweep: tone count, then per tone Hz (2), skew (2), jitter (2), the last two in 0.1 % |
 | `$40` | ECHO | anything | the same bytes back |
 | `$41` | PATTERN | seed (1), count (2, up to 519) | `count` pattern bytes: start at `seed`, add 37 each byte, and 1 more at byte 256 |
@@ -73,7 +105,8 @@ The protocol's own commands (README section 6) plus five for testing:
 | `$43` | SETPROFILE | B, E, D (2 bytes each, CPU cycles) | none; replies in the old timing, then uses the new one |
 | `$44` | CLEARSTATS | none | none |
 | `$45` | TIME | none | XS-1's clock in µs (4 bytes): Ninten-dos 32's `xs speed` and `xs echo` time themselves with it |
-| `$02`–`$0A` | the file commands | | status `NOCARD` |
+| `$02`–`$0A` | the file commands | as the spec | as the spec, on the card (`card.c`); `NOCARD` with none in |
+| `$0B` | SETDATE | date, time (FAT) | none; the Pico's clock, for the files' dates |
 
 ## What can be tested today
 
@@ -101,11 +134,20 @@ With Ninten-dos 32 build 15 or later on the console (its `jacktest` and
 7. **`stream`** here with **`xs stream`** on the console: the console only
    reads.
 
+With a card in:
+
+8. **`card`** and **`ls`** here; **`xs`** on the console says `card in` and
+   the free space.
+9. The file commands need Ninten-dos 32's `D:\` drive, which isn't written
+   yet. Until then they're tested on the host (`test/test_card.c`).
+
 ## Files
 
 | File | |
 |---|---|
-| `main.c` | the Pico side: PIO, the command line, answering requests, sweeps |
+| `main.c` | the Pico side: PIO, the command line, answering requests, sweeps, the busy preamble |
+| `card.c`, `card.h` | the file commands on FatFs, in `/ND32/`: names, handles, writing out, the card pulled |
+| `hw_config.c` | the microSD socket's pins, for the library |
 | `xsp.c`, `xsp.h` | XSP itself: sending, receiving, CRC. No SDK, so the host tests use it too |
 | `edges.pio` | `edge_rx` times each half cycle on GP2 (16 ns steps); `edge_tx` makes half cycles on GP3 (8 ns steps) |
-| `test/` | host tests: `make -C test` |
+| `test/` | host tests, `make -C test`: `test_xsp` (the protocol) and `test_card` (the file commands on a FAT image in memory, with the same FatFs) |

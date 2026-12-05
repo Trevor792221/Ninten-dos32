@@ -1,10 +1,12 @@
-// XS-1 speed test firmware: the XSP link with no SD card.
+// XS-1 firmware: XSP on the tape jacks, with the files on a microSD card
+// and the speed tests.
 //
-// It answers XSP requests from the console (HELLO, the speed-test commands,
-// SWEEP), plays and measures jacktest tone sweeps, streams test packets for
-// a console reader, and can test itself with a wire from GP3 to GP2.  A
-// command line on USB serial (115200, any terminal) runs the tests and
-// prints what happened.  Type "help".
+// It answers XSP requests from the console: HELLO, the file commands (on
+// the card's /ND32/ folder, card.c), SETDATE, SWEEP and the speed-test
+// commands.  It plays and measures jacktest tone sweeps, streams test
+// packets for a console reader, and can test itself with a wire from GP3 to
+// GP2.  A command line on USB serial (115200, any terminal) runs the tests
+// and prints what happened.  Type "help".
 //
 // Wiring: README.md in this folder, and ../../wiring.svg.
 
@@ -17,9 +19,12 @@
 #include "pico/multicore.h"
 #include "hardware/pio.h"
 #include "hardware/clocks.h"
+#include "hardware/dma.h"
 
 #include "edges.pio.h"
 #include "xsp.h"
+#include "card.h"
+#include "my_rtc.h"            // time_init: the FatFs library's clock
 
 #define PIN_IN   2              // SAVE, through the comparator
 #define PIN_OUT  3              // LOAD, through the divider
@@ -28,7 +33,7 @@
 #define PIN_LED  PICO_DEFAULT_LED_PIN
 #endif
 
-#define FW_VERSION 0x0002       // 0.2: TIME
+#define FW_VERSION 0x0003       // 0.3: the SD card
 #define NTSC_HZ  1789773.0f
 #define PAL_HZ   1662607.0f
 
@@ -106,6 +111,28 @@ static void send_reply(uint8_t seq, const uint8_t *payload, int len, const xsp_t
     tx_wait();
     led(false);
     tx_packets++;
+}
+
+// While the card works, the line plays preamble halves on its own (a DMA
+// channel feeding one word to the PIO over and over), so the console hears
+// "busy", not silence.  The reply's own preamble follows straight on.
+static int busy_ch = -1;
+static uint32_t busy_word;
+
+static void busy_start(void) {
+    double w = (double)XSP_P * sys_hz / tx_cpu_hz - 5.0;
+    busy_word = (uint32_t)(w + 0.5);
+    dma_channel_config c = dma_channel_get_default_config((uint)busy_ch);
+    channel_config_set_transfer_data_size(&c, DMA_SIZE_32);
+    channel_config_set_read_increment(&c, false);
+    channel_config_set_write_increment(&c, false);
+    channel_config_set_dreq(&c, pio_get_dreq(pio, sm_tx, true));
+    dma_channel_configure((uint)busy_ch, &c, &pio->txf[sm_tx], &busy_word, 0x0FFFFFFF, true);
+    led(true);
+}
+
+static void busy_stop(void) {
+    dma_channel_abort((uint)busy_ch);
 }
 
 static void set_profile(int p) {
@@ -242,13 +269,18 @@ static void handle_request(const xsp_rx_t *rx) {
 
     switch (cmd) {
     case XSP_HELLO: {
-        int mask = n > 2 ? p[2] : 1, best = 0;
-        for (int i = 0; i <= max_profile && i < 2; i++) if (mask & (1 << i)) best = i;
+        busy_start();                            // mounting and free space take a while
+        bool in = card_mount(true);
+        uint32_t kb = card_free_kb();
+        busy_stop();
+        int mask = n > 2 ? p[2] : 1, best = 0, top = max_profile;
+        if (in && card_max_profile() >= 0 && card_max_profile() < top) top = card_max_profile();
+        for (int i = 0; i <= top && i < 2; i++) if (mask & (1 << i)) best = i;
         uint8_t *r = reply + 1;
         r[0] = 1;                                // XSP version
         r[1] = FW_VERSION >> 8; r[2] = FW_VERSION & 0xFF;
-        r[3] = 0;                                // flags: no card (speed test)
-        r[4] = r[5] = r[6] = 0;                  // free KB
+        r[3] = in ? 1 : 0;                       // flags: bit 0 card in
+        r[4] = (uint8_t)kb; r[5] = (uint8_t)(kb >> 8); r[6] = (uint8_t)(kb >> 16);
         r[7] = (uint8_t)best;
         reply_len = 9;
         t = xsp_profiles[0];                     // HELLO is answered in profile 0
@@ -296,10 +328,17 @@ static void handle_request(const xsp_rx_t *rx) {
         wide = n > 1 && (p[1] & 2);
         break;
     case XSP_DIR: case XSP_STAT: case XSP_OPEN: case XSP_READ: case XSP_WRITE:
-    case XSP_CLOSE: case XSP_CREATE: case XSP_DELETE: case XSP_RENAME:
-        reply[0] = XSP_NOCARD;                   // no card in the speed test
+    case XSP_CLOSE: case XSP_CREATE: case XSP_DELETE: case XSP_RENAME: {
+        int len = 0;
+        busy_start();
+        reply[0] = card_command(p, n, reply + 1, &len);
+        busy_stop();
+        reply_len = 1 + len;
         break;
+    }
     case XSP_SETDATE:
+        if (n >= 5) card_set_date((uint16_t)(p[1] | p[2] << 8), (uint16_t)(p[3] | p[4] << 8));
+        else reply[0] = XSP_BADCMD;
         break;
     default:
         reply[0] = XSP_BADCMD;
@@ -431,7 +470,9 @@ static void cmd_raw(void) {
 }
 
 static void help(void) {
-    printf("XS-1 speed test %d.%d (no SD card)\n", FW_VERSION >> 8, FW_VERSION & 0xFF);
+    printf("XS-1 firmware %d.%d\n", FW_VERSION >> 8, FW_VERSION & 0xFF);
+    printf("  card                the SD card: mounted, free space\n");
+    printf("  ls                  what's in /ND32/, and what the console sees\n");
     printf("  status              timing, clock and counters\n");
     printf("  profile 0|1         down timing from the table\n");
     printf("  profile B E D       down timing in CPU cycles\n");
@@ -452,6 +493,8 @@ static void command(char *line) {
     for (char *t = strtok(line, " \t"); t && n < 5; t = strtok(NULL, " \t")) w[n++] = t;
     if (!n) return;
     if (!strcmp(w[0], "help") || !strcmp(w[0], "?")) help();
+    else if (!strcmp(w[0], "card")) card_print();
+    else if (!strcmp(w[0], "ls")) card_list();
     else if (!strcmp(w[0], "status")) {
         print_timing();
         print_stats();
@@ -509,6 +552,9 @@ int main(void) {
     edge_rx_init(pio, sm_rx, pio_add_program(pio, &edge_rx_program), PIN_IN);
     edge_tx_init(pio, sm_tx, pio_add_program(pio, &edge_tx_program), PIN_OUT);
     multicore_launch_core1(core1_main);
+    busy_ch = dma_claim_unused_channel(true);
+    time_init();
+    card_mount(true);
     set_profile(0);
 
     static xsp_rx_t rx;
@@ -517,6 +563,7 @@ int main(void) {
     int ll = 0;
     bool btn_was = false;
 
+    uint32_t last_req = 0;
     for (;;) {
         // the console
         uint32_t ns;
@@ -524,7 +571,12 @@ int main(void) {
             if (xsp_rx_feed(&rx, ns) && rx.type == XSP_T_REQUEST) {
                 handle_request(&rx);
                 xsp_rx_reset(&rx);
+                last_req = to_ms_since_boot(get_absolute_time());
             }
+
+        // the card: writes go out after 2 s without a request; the LED is on
+        // while a file is open for writing
+        led(card_idle(to_ms_since_boot(get_absolute_time()) - last_req));
 
         // the button: a sweep
         bool btn = !gpio_get(PIN_BTN);
