@@ -27,8 +27,10 @@ tested on a computer. Nothing has been built or tried on real hardware yet.
 2. **Flash the firmware:** hold the Pico's BOOTSEL button while plugging it
    into a computer, then copy the `.uf2` for your board onto the drive that
    appears.
-3. **Format a microSD card** FAT32 and put it in. XS-1 keeps its files in a
-   folder called `ND32`.
+3. **Wire the microSD module** and format a card FAT32. XS-1 keeps its files
+   in a folder called `ND32`.
+
+   [![Connecting the microSD module to the Pico](downloads/XS-1-card-wiring.png)](downloads/XS-1-card-wiring.png)
 4. **Test it on the bench:** open the Pico's USB serial port and type `help`.
    With a cable from XS-1's LOAD-out jack to its SAVE-in jack, `loop` sends
    packets through the whole board and back.
@@ -40,7 +42,7 @@ tested on a computer. Nothing has been built or tried on real hardware yet.
 
 | | |
 |---|---|
-| [`downloads/`](downloads/) | the firmware for a Pico and a Pico 2 (`.uf2`), and the wiring guide (PDF) |
+| [`downloads/`](downloads/) | the firmware for a Pico and a Pico 2 (`.uf2`), the wiring guide (PDF), and the card's wiring as a picture |
 | [`SPEC.md`](SPEC.md) | the spec: the hardware, and XSP, its protocol on the tape jacks |
 | [`wiring.png`](wiring.png), [`wiring.svg`](wiring.svg) | the whole schematic on one sheet, as a picture and as a drawing |
 | [`firmware/xs1/`](firmware/xs1/) | the firmware's source, how to build it, its serial commands and tests |

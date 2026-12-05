@@ -94,9 +94,10 @@ def html():
             ("22 (GP17)", "card CS"),
             ("24 (GP18)", "card CLK (SCK)"),
             ("25 (GP19)", "card DI (MOSI)"),
-            ("36 (3V3 OUT)", "3.3 V: R1, R3, R6, the card (R9, R10)"),
+            ("36 (3V3 OUT)", "3.3 V: R1, R3, R6, the card's VCC (R9, R10)"),
             ("40 (VBUS)", "5 V from USB: U2 pin 8"),
-            ("3, 38 (or any GND)", "ground"),
+            ("23", "ground: the card's GND"),
+            ("3, 38 (or any GND)", "ground: the rest"),
         ])
     full = S.full()
     return """<!DOCTYPE html><html><head><meta charset="utf-8">
@@ -193,17 +194,22 @@ With USB unplugged, measure the resistance from Pico pin 5 to GND: about 4.3 k&O
 resistor is needed. Pressing it plays the jacktest tone sweep into LOAD.</p>
 
 <h2 class="page">Step 5: the microSD card</h2>
-%(sd)s
+%(card)s
 <ol>
-<li>Wire the six connections in the picture: DO, CS, CLK and DI to Pico pins 21, 22, 24 and
-25; VCC to 3V3 (pin 36); GND to GND.</li>
-<li><b>Which breakout:</b> a plain 3.3 V breakout (no regulator) runs straight from 3V3. Some
-breakouts have a 5 V regulator and level shifters on board: one of those goes on 5V (VBUS)
-instead, as long as its DO output is 3.3 V. Check the board's description.</li>
-<li><b>Pull-ups:</b> if the breakout has no resistors on DO and CS, add R9 and R10 (10 k&Omega;
-to 3V3).</li>
-<li>Keep these wires short: under 10 cm. The card runs at 12.5 MHz.</li>
+<li><b>Headers:</b> solder a row of header pins to the Pico (the right-hand row at least:
+pins 21&ndash;40), so jumper wires can plug on. If the module's 6-pin header came loose in the
+bag, solder that on too.</li>
+<li><b>Six wires</b>, with the USB unplugged, as in the picture. Match the module's pins by the
+<b>names printed next to them</b>, not by their order: modules differ. MISO is also called DO,
+MOSI is DI, SCK is CLK, CS is SS.</li>
+<li><b>VCC goes to pin 36</b> (3V3 OUT), nowhere else. Pins 39 and 40, just above it, carry
+5 V. The small 3.3 V modules (no regulator on them) must have 3.3 V only. A bigger module
+with a 5 V regulator and a level-shifter chip goes on pin 40 (VBUS) instead.</li>
+<li><b>Pull-ups:</b> the small 3.3 V modules have them already (the little resistors next to
+the pins). Add R9 and R10 (10 k&Omega; from DO and CS to 3V3) only if yours has none.</li>
+<li>Keep the wires short: 10 cm (4 in) or less. The card runs at 12.5 MHz.</li>
 </ol>
+<p>The same wiring as a schematic is on the full schematic page (section 4).</p>
 
 <h3>The card</h3>
 <p>Format it <b>FAT32</b> (or FAT16) on a computer. XS-1 makes a folder called <code>ND32</code>
@@ -282,7 +288,7 @@ the file; wait for that before pulling the card or the power.</td></tr>
 </body></html>""" % dict(
         css=CSS, fw=FIRMWARE, overview=fig(S.overview()), parts=parts, pins=pins,
         pico=fig(S.pico(), "100%"), input=fig(S.input_stage()), output=fig(S.output_stage()),
-        button=fig(S.button_stage()), sd=fig(S.sd_stage()),
+        button=fig(S.button_stage()), card=fig(S.pico_card(), "92%"),
         full=full.replace('width="1640" height="1300"', 'style="width:100%;height:auto"'))
 
 
@@ -304,20 +310,29 @@ def main():
     subprocess.run([chrome(), "--headless", "--no-sandbox", "--disable-gpu",
                     "--no-pdf-header-footer", "--print-to-pdf=" + pdf, "file://" + src],
                    check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-    # the same sheet as a picture, 1.5 x its size (2460 x 1950)
-    svg = os.path.join(ROOT, "wiring.svg")
-    page = os.path.join(HERE, "wiring-png.html")
+    # pictures for web pages, 1.5 x their size
+    png(os.path.join(ROOT, "wiring.svg"), 1640, 1300, os.path.join(ROOT, "wiring.png"))
+    card = S.pico_card()
+    card_svg = os.path.join(HERE, "card.svg")
+    with open(card_svg, "w") as f:
+        f.write(card.svg('width="%d" height="%d"' % (card.w, card.h)))
+    png(card_svg, card.w, card.h, os.path.join(ROOT, "downloads", "XS-1-card-wiring.png"))
+    os.remove(card_svg)
+    print("wrote", pdf, ", wiring.svg, wiring.png and downloads/XS-1-card-wiring.png")
+
+
+def png(svg, w, h, out):
+    """An SVG as a PNG, 1.5 x its size, drawn by Chrome (the PDF's fonts)."""
+    page = os.path.join(HERE, "png.html")
     with open(page, "w") as f:
         f.write('<!DOCTYPE html><html><body style="margin:0;background:#fff">'
-                '<img src="file://%s" style="display:block;width:1640px;height:1300px">'
-                '</body></html>' % svg)
-    png = os.path.join(ROOT, "wiring.png")
+                '<img src="file://%s" style="display:block;width:%dpx;height:%dpx">'
+                '</body></html>' % (svg, w, h))
     subprocess.run([chrome(), "--headless", "--no-sandbox", "--disable-gpu",
                     "--hide-scrollbars", "--force-device-scale-factor=1.5",
-                    "--window-size=1640,1300", "--screenshot=" + png, "file://" + page],
+                    "--window-size=%d,%d" % (w, h), "--screenshot=" + out, "file://" + page],
                    check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     os.remove(page)
-    print("wrote", pdf, ", wiring.svg and wiring.png")
 
 
 if __name__ == "__main__":

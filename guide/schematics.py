@@ -249,7 +249,7 @@ def output_stage():
 # ---- the microSD card and the button ---------------------------------------------------------
 SD_ROWS = [("GP16 · pin 21", "DO (MISO)"), ("GP17 · pin 22", "CS"),
            ("GP18 · pin 24", "CLK (SCK)"), ("GP19 · pin 25", "DI (MOSI)"),
-           ("3V3(OUT) · pin 36", "VCC (3.3 V)"), ("GND · pin 38", "GND")]
+           ("3V3(OUT) · pin 36", "VCC (3.3 V)"), ("GND · pin 23", "GND")]
 
 
 def sd_stage():
@@ -315,14 +315,14 @@ def pico():
         y = y0 + 25 + i * pitch
         for side, name, num in ((0, PICO_LEFT[i], i + 1), (1, PICO_RIGHT[i], 40 - i)):
             px = x0 + 14 if side == 0 else x0 + w - 14
-            used = name in USED or (name == "GND" and num in (3, 38))
+            used = name in USED or (name == "GND" and num in (3, 23, 38))
             color = HI if used else "#d9c27a"
             s.add('<circle cx="%g" cy="%g" r="7" fill="%s" stroke="#6b5a1e"/>' % (px, y, color))
             tx = px + 14 if side == 0 else px - 14
             s.text(tx, y + 4, "%d %s" % (num, name), 10.5, "start" if side == 0 else "end",
                    color="#fff")
-            if name in USED or (name == "GND" and num in (3, 38)):
-                lab = USED.get(name, "ground")
+            if name in USED or (name == "GND" and num in (3, 23, 38)):
+                lab = USED.get(name, "ground: the card" if num == 23 else "ground")
                 if side == 0:
                     s.line((x0, y), (x0 - 30, y), color=HI, width=1.5)
                     s.text(x0 - 36, y + 4, lab, 12, "end", color=HI, weight="bold")
@@ -402,3 +402,104 @@ def full():
     return ('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 %d %d" width="%d" height="%d">'
             '<rect width="%d" height="%d" fill="#fff"/>' % (W, H, W, H, W, H)
             + head + "".join(body) + "</svg>")
+
+
+# ---- the Pico and a 6-pin microSD module, as they look ------------------------------------------
+# Wire colours, and the module's pins as most 6-pin 3.3 V modules print them
+CARD_WIRES = [
+    # module pin, also called, Pico pin, GPIO, colour, colour name
+    ("GND", "", 23, "GND", "#222222", "black"),
+    ("VCC", "3V3", 36, "3V3(OUT)", "#d62828", "red"),
+    ("MISO", "DO", 21, "GP16", "#2a9d3f", "green"),
+    ("MOSI", "DI", 25, "GP19", "#2f6fd6", "blue"),
+    ("SCK", "CLK", 24, "GP18", "#e0a800", "yellow"),
+    ("CS", "SS", 22, "GP17", "#e4720c", "orange"),
+]
+
+
+def pico_card():
+    s = Sheet(1100, 980)
+    # the Pico, USB-C at the top
+    x0, y0, w, pitch = 120, 90, 230, 26
+    s.box(x0, y0, w, 20 * pitch + 40, fill="#2f7d3b", stroke="#1d4f25", rx=12)
+    s.box(x0 + w / 2 - 34, y0 - 22, 68, 34, fill="#cfd3d6", stroke="#7a8085", rx=8)
+    s.text(x0 + w / 2, y0 - 30, "USB-C", 13, "middle", color=NOTE, weight="bold")
+    s.box(x0 + w / 2 - 22, y0 + 200, 44, 44, fill="#222", stroke="#111", rx=3)
+    s.text(x0 + w / 2, y0 + 270, "RP2040", 11, "middle", color="#cfe8d4")
+    s.box(x0 + w / 2 - 6, y0 + 84, 22, 20, fill="#eee", stroke="#999", rx=3)   # BOOTSEL
+    used = {c[2]: c for c in CARD_WIRES}
+    pad = {}
+    for i in range(20):
+        y = y0 + 30 + i * pitch
+        for side, name, num in ((0, PICO_LEFT[i], i + 1), (1, PICO_RIGHT[i], 40 - i)):
+            px = x0 + 16 if side == 0 else x0 + w - 16
+            c = used.get(num)
+            fill = c[4] if c else "#d9c27a"
+            s.add('<circle cx="%g" cy="%g" r="8" fill="%s" stroke="#6b5a1e" stroke-width="1.5"/>'
+                  % (px, y, fill))
+            if c:
+                s.add('<circle cx="%g" cy="%g" r="12" fill="none" stroke="%s" stroke-width="3"/>'
+                      % (px, y, c[4]))
+            tx = px + 16 if side == 0 else px - 16
+            s.text(tx, y + 4, "%d %s" % (num, name), 11, "start" if side == 0 else "end",
+                   color="#fff", weight="bold" if c else "normal")
+            pad[num] = (px, y)
+    s.text(x0 + w / 2, y0 + 20 * pitch + 70, "Raspberry Pi Pico (USB-C), top view", 14,
+           "middle", weight="bold")
+    s.text(x0 + w / 2, y0 + 20 * pitch + 90, "pin 1 top left, pin 40 top right;", 12,
+           "middle", color=NOTE)
+    s.text(x0 + w / 2, y0 + 20 * pitch + 107, "the small white button is BOOTSEL", 12,
+           "middle", color=NOTE)
+    # 5 V pins next to 3V3: a warning
+    s.text(x0 + w + 30, pad[40][1] + 4, "← 40 VBUS and 39 VSYS are 5 V:", 12.5,
+           "start", color=HI, weight="bold")
+    s.text(x0 + w + 46, pad[40][1] + 22, "the card's VCC never goes here", 12.5, "start",
+           color=HI, weight="bold")
+    # the card module, its 6 pins on the left
+    mx, my, mw, mh = 790, 300, 230, 300
+    s.box(mx, my, mw, mh, fill="#1f4e9c", stroke="#123468", rx=8)
+    s.box(mx + 70, my + 30, 140, 150, fill="#b8bec4", stroke="#6c737a", rx=6)
+    s.text(mx + 140, my + 110, "microSD", 14, "middle", color="#333", weight="bold")
+    s.text(mx + 140, my + 128, "slot", 12, "middle", color="#333")
+    s.text(mx + 140, my + mh + 24, "microSD module (3.3 V, 6 pins)", 14, "middle",
+           weight="bold")
+    s.text(mx + 140, my + mh + 44, "pins in the order printed on most of these;", 12,
+           "middle", color=NOTE)
+    s.text(mx + 140, my + mh + 61, "yours may differ: go by the printed names", 12,
+           "middle", color=HI, weight="bold")
+    pin = {}
+    for i, c in enumerate(CARD_WIRES):
+        y = my + 40 + i * 44
+        s.line((mx - 34, y), (mx, y), color="#999", width=5)
+        s.add('<rect x="%g" y="%g" width="10" height="14" fill="#222"/>' % (mx - 6, y - 7))
+        s.text(mx + 14, y + 5, c[0], 13.5, "start", color="#fff", weight="bold")
+        pin[c[0]] = (mx - 34, y)
+    # the wires
+    for c in CARD_WIRES:
+        (ax, ay), (bx, by) = pad[c[2]], pin[c[0]]
+        d = "M %g %g C %g %g, %g %g, %g %g" % (ax, ay, ax + 260, ay, bx - 220, by, bx, by)
+        s.add('<path d="%s" fill="none" stroke="#fff" stroke-width="9" stroke-linecap="round"/>'
+              % d)
+        s.add('<path d="%s" fill="none" stroke="%s" stroke-width="5" stroke-linecap="round"/>'
+              % (d, c[4]))
+    # the table
+    ty = 760
+    s.text(120, ty - 22, "Wire", 13.5, weight="bold")
+    s.text(230, ty - 22, "Module pin", 13.5, weight="bold")
+    s.text(420, ty - 22, "Pico pin", 13.5, weight="bold")
+    s.text(560, ty - 22, "GPIO", 13.5, weight="bold")
+    s.line((120, ty - 14), (980, ty - 14), color="#bbb", width=1)
+    for i, c in enumerate(CARD_WIRES):
+        y = ty + 8 + i * 30
+        s.add('<rect x="120" y="%g" width="34" height="10" rx="5" fill="%s"/>' % (y - 9, c[4]))
+        s.text(162, y, c[5], 13)
+        s.text(230, y, c[0] + (" (or %s)" % c[1] if c[1] else ""), 13, weight="bold")
+        s.text(420, y, "pin %d" % c[2], 13)
+        s.text(560, y, c[3], 13)
+    s.text(680, ty + 8, "Power off (USB unplugged) while you wire it.", 12.5, color=NOTE)
+    s.text(680, ty + 30, "VCC is 3.3 V only: pin 36, 3V3(OUT).", 12.5, color=HI, weight="bold")
+    s.text(680, ty + 52, "Any Pico GND works; pin 23 is the nearest.", 12.5, color=NOTE)
+    s.text(680, ty + 74, "Keep the wires short: 10 cm (4 in) or less.", 12.5, color=NOTE)
+    s.text(680, ty + 96, "Card: FAT32, 32 GB or smaller.", 12.5, color=NOTE)
+    s.text(40, 40, "Connecting the microSD module to the Pico", 24, weight="bold")
+    return s
