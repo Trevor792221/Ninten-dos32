@@ -1,3 +1,7 @@
 build/
+build2/
 __pycache__/
 *.pyc
+firmware/xs1/test/test_xsp
+firmware/xs1/test/test_card
+guide/wiring-guide.html
