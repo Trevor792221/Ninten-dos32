@@ -1,13 +1,13 @@
 # Ninten-dos 32
 
-[![Download beta build 17](https://img.shields.io/badge/Download-Beta%20build%2017%20(.nes)-f0a020?style=for-the-badge&logo=github)](https://github.com/Trevor792221/Ninten-dos32/raw/beta/ninten-dos32-build17.nes)
+[![Download beta build 18](https://img.shields.io/badge/Download-Beta%20build%2018%20(.nes)-f0a020?style=for-the-badge&logo=github)](https://github.com/Trevor792221/Ninten-dos32/raw/beta/ninten-dos32-build18.nes)
 
 The button gets the newest beta build from the `beta` branch. What changed
 in it is in [`RELEASE_NOTES.md`](RELEASE_NOTES.md).
 
 **Build numbers.** Every beta build has a number, one more than the build
-before. It's in the ROM's file name (`ninten-dos32-build17.nes`) and in what
-`ver` prints (`NINTEN-DOS 32 beta build 17`). The number is kept in the
+before. It's in the ROM's file name (`ninten-dos32-build18.nes`) and in what
+`ver` prints (`NINTEN-DOS 32 beta build 18`). The number is kept in the
 `BUILD` file. For a new beta build: add 1 to `BUILD`, run `make test`, then
 `make dist`. `make dist` puts the ROM in place of the last one and prints its
 CRC32 and SHA-1 for the release notes. Then update the button above, and
@@ -20,7 +20,7 @@ The nesp32 is an ESP32 on Wi-Fi that answers the console over a serial line,
 and Ninten-dos 32 uses it to keep its clock right.
 
 **Status: beta.** Builds go on the `beta` branch, with the ROM as
-[`ninten-dos32-build17.nes`](ninten-dos32-build17.nes) and what changed in
+[`ninten-dos32-build18.nes`](ninten-dos32-build18.nes) and what changed in
 [`RELEASE_NOTES.md`](RELEASE_NOTES.md). Nothing is released as stable until
 it has been tried on a real console.
 
@@ -35,6 +35,31 @@ it has been tried on a real console.
   console is busy until it's ready for them, so none are lost. A nesp32
   firmware with no keyboard service is said hello to again without it, and
   everything else works as before.
+* **`D:\`, the SD card in XS-1.** With XS-1 on the Family BASIC
+  keyboard's tape jacks, its card (its `/ND32/` folder) is drive `D:\`:
+
+  ```
+  dir D:\              the card's files, sizes and free space
+  type D:\README       a file as text (cat too)
+  cp D:\GAME           from the card to C:\ (as C:\game)
+  cp D:\GAME.NXE prog  ...under another name
+  cp notes D:\         from C:\ to the card (as NOTES.TXT; a program
+                       goes as NAME.NXE), replacing one there
+  del D:\OLD.TXT       delete (rm too)
+  ren D:\A.TXT B       rename (it keeps .TXT; mv too)
+  run D:\SPIN          run a program straight from the card
+  ```
+
+  Names on the card are 8.3; with no extension, `D:\NAME` finds `NAME`,
+  `NAME.NXE` or `NAME.TXT` (`run` tries `.NXE` first). C:\ names have no
+  extension, so `GAME.NXE` comes over as `game`. A copy to C:\ goes into
+  blocks of its own and becomes the file only once all of it has come, so
+  one that fails leaves C:\ as it was. The console sends the nesp32's
+  clock to XS-1, so files get the right date. `run D:\` takes programs of up
+  to 512 bytes (one block); a bigger one is `cp`'d to C:\ first. Each
+  command is one XSP session, with the NMI (and the status bar's clock) off
+  for it; between blocks it pauses to print. The commands work from any
+  folder. `help` has a line for it.
 * **Speed tests for XS-1 on the tape jacks.** XS-1 is a storage board for
   the Family BASIC keyboard's SAVE and LOAD jacks (its spec, wiring and
   firmware are on the `hardware/external-storage` branch). `jacktest` times
@@ -255,6 +280,11 @@ py65.
   sends checked to the cycle, every phase of the reader's polling loop, a
   lost reply, no XS-1. `tests/xs_shell_test.py` checks `jacktest` and `xs` at
   the prompt.
+* `tests/drive_d_test.py` runs the `D:\` commands on py65 against that model
+  with a card added (the spec's file commands, checked against XS-1's
+  firmware): listings of more than one reply, copies both ways with exact
+  contents, a lost reply mid-copy, a full C:\ left as it was, replacing on
+  both drives, rename, delete, `run`, no card, no XS-1, and the date sent.
 * NESOS's own tests all pass (shell, BASIC, tape, BIOS, boot from all MMC1
   power-on states, NES-Diag, vblank budget).
 * **Not yet done on hardware:** XS-1, a real nesp32, a real console, the Family

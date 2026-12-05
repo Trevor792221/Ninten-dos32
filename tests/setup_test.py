@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """The nesp32 command's setup screen (src/setup.s), on py65.
 
-The setup runs from bank 4 with a model nesp32 on the line that has NET
+The setup runs from bank 3 with a model nesp32 on the line that has NET
 (Wi-Fi) and KBD (a Bluetooth keyboard), written from nesp32's
 docs/PROTOCOL.md.  Each frame the setup sleeps, the NMI's link code
 (net_poll) runs, as on the console; the controller and the typed lines come
@@ -114,7 +114,7 @@ class Setup(Console):
     def __init__(self, line, pads, lines):
         super().__init__(line)
         prg = open(ROM, 'rb').read()[16:]
-        self.m[0x8000:0xC000] = prg[4 * 0x4000:5 * 0x4000]     # bank 4 in
+        self.m[0x8000:0xC000] = prg[3 * 0x4000:4 * 0x4000]     # bank 3 in (setup.s)
         self.pads, self.lines = list(pads), list(lines)
         self.shots = []
         self.frames = 0

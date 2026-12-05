@@ -1,3 +1,71 @@
+## Ninten-dos 32 build 18
+
+### New: `D:\`, the SD card in XS-1
+
+XS-1's firmware (0.3, on the `hardware/external-storage` branch) keeps
+files on a microSD card. Its card is drive `D:\` now:
+
+* **`dir D:\`** lists the card's files (its `/ND32/` folder), their sizes and
+  the card's free space. `ls D:` too.
+* **`type D:\NAME`** shows a file as text (`cat` too).
+* **`cp D:\NAME [NAME]`** copies from the card to C:\, and **`cp NAME D:\[NAME]`**
+  from C:\ to the card. A program goes to the card as `NAME.NXE`, anything
+  else as `NAME.TXT`, unless the name says otherwise. A file already there
+  is replaced, on either drive, as `cp` does on C:\.
+* **`del D:\NAME`** and **`ren D:\OLD NEW`** (`rm`, `mv` too). A new name with
+  no extension keeps the old one's.
+* **`run D:\NAME`** runs a program of up to 512 bytes straight from the card.
+* `D:\NAME` with no extension finds `NAME`, `NAME.NXE` or `NAME.TXT` (`run`
+  tries `.NXE` first). C:\ names have no extension: `GAME.NXE` comes over
+  as `game`.
+* **A copy to C:\ can't leave it half done.** It goes into blocks of its
+  own and becomes the file once all of it has come. If it fails, or C:\
+  has no room for it, C:\ is left as it was. (When C:\ only has room once
+  the old copy is gone, the old copy goes first, as `cp` on C:\ does.)
+* **Files on the card get the right date:** the console sends XS-1 the
+  nesp32's clock after its hello.
+* Errors are said in words: `D:\ has no card`, `D:\: file not found`,
+  `D:\: the card is full`, `no XS-1: no answer on LOAD`, `C:\ is full (df)`.
+* The commands work from any folder. `help` has an `XS-1:` line.
+
+### Changed
+
+* **Bank 3 holds code now.** The `nesp32` setup screen moved there from
+  bank 4 to make room for `D:\` next to the XSP driver. Bank 3 starts with
+  the same copy of bank 6's tables as bank 4, and has the NMI's code at
+  `$BD00`. `tools/check_ovl.py` also checks that neither overlay bank calls
+  the other's code. Banks 0-2 are v1.7's byte for byte.
+* `D:\` uses the last 256 bytes of the file buffer (`$0700-$07FF`) while a
+  command runs, which the XSP driver leaves alone. No other RAM.
+
+### Tested
+
+* `tests/drive_d_test.py` runs the `D:\` commands on py65 against
+  `xs_test.py`'s model of XS-1, with the spec's file commands on a card
+  added (checked against XS-1's firmware): listings longer than one reply,
+  copies both ways with exact contents, a lost reply mid-copy, a full C:\
+  left as it was, replacing on both drives, rename, delete, `run`, a
+  program too big to run, a file not found, no card, no XS-1, and the date.
+* `tests/xs_shell_test.py` runs each `D:\` command at the prompt in the cynes
+  emulator with no XS-1, and checks that C:\'s `cp`, `type` and `del` are as
+  before.
+* All the other tests still pass.
+* **Not yet tried with a real XS-1**, nor its firmware on a Pico.
+
+### Download
+
+| File | What it is |
+|------|------------|
+| **`ninten-dos32-build18.nes`** | The ROM. Mapper 1 (MMC1 / SNROM), 128 KB PRG, 8 KB CHR-RAM, 8 KB battery PRG-RAM. |
+
+| | |
+|---|---|
+| Size | 131,088 bytes |
+| CRC32 | `AFA68A32` |
+| SHA-1 | `ea8ab96e46346021477d25ab382e703b4daa95e7` |
+
+---
+
 ## Ninten-dos 32 build 17
 
 ### New: the RAM is really counted at power-on

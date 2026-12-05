@@ -144,6 +144,12 @@ find_cmd2:
         jsr find_cmd
         bcs @r                  ; not a command: ext_command
         stx nav_x
+        jsr d_check             ; a D:\ name: drive_d.s (in bank 4) did it
+        bcc :+
+        pla
+        pla
+        rts
+:       ldx nav_x
         cpx #4                  ; dir
         beq @dir
         lda nav_cwd
@@ -229,7 +235,7 @@ ext_command:
         pla
         pla
         jmp cmd_view
-:       lda #<ext_nesp          ; nesp32: its setup (setup.s, in bank 4)
+:       lda #<ext_nesp          ; nesp32: its setup (setup.s, in bank 3)
         ldx #>ext_nesp
         jsr word_is
         bne :+
@@ -239,7 +245,7 @@ ext_command:
         sta cf_vec
         lda #>setup_main
         sta cf_vec+1
-        lda #4
+        lda #3
         jmp call_far
 :       lda wordbuf             ; cd, cd.., cd\SYSTEM
         cmp #'c'

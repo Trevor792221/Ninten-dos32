@@ -28,7 +28,19 @@ class XsShell(unittest.TestCase):
         out = self.run_('help jacktest')
         self.assertEqual(out[0], 'jacktest [out] [wide]')
         out = self.run_('help')
-        self.assertIn('tests: jacktest  xs (XS-1)', out)
+        self.assertIn('XS-1: D:\\ (card) xs jacktest', out)
+
+    def test_drive_d_with_no_xs1(self):
+        for cmd in ('dir d:\\', 'type D:\\readme', 'cp d:\\game', 'del d:\\x',
+                    'ren d:\\a b', 'run d:\\spin', 'ls d:'):
+            self.assertEqual(self.run_(cmd, settle=200), ['no XS-1: no answer on LOAD'], cmd)
+        # the C:\\ commands as before, with a D in a name that isn't D:\\
+        self.run_('echo hi > dad')
+        self.assertEqual(self.run_('cp dad d2'), ['saved 3 bytes'])
+        self.assertEqual(self.run_('type d2'), ['hi'])
+        self.assertEqual(self.run_('type dad'), ['hi'])
+        self.run_('del dad')
+        self.run_('del d2')
 
     def test_no_xs1(self):
         out = self.run_('xs', settle=200)

@@ -657,6 +657,8 @@ XQ        = FILEBUF + $230      ; the request: command, then up to 23 args
 XQ_N      = XQ + 24             ; args
 XQ_PAT    = XQ + 25             ; 16 bit: pattern bytes after the args
 XQ_SEED   = XQ + 27
+XQ_SRC    = XQ + 28             ; 1: XQ_PAT bytes from C:\ (drive_d.s)
+XQ_BLK    = XQ + 29             ;    from this block on (xs_fill)
 XT0       = FILEBUF + $250      ; 4: XS-1's clock (us) at a test's start
 XT1       = FILEBUF + $254      ; 4: and at its end
 TABF      = FILEBUF + $280      ; 64: count -> symbol, a byte's first half
@@ -1119,7 +1121,7 @@ xs_build:
         ldy #0
 @p:     lda tcnt
         ora tcnt+1
-        beq @hdr
+        beq xs_hdr
         lda xs_t
         sta (tptr),y
         clc
@@ -1136,7 +1138,7 @@ xs_build:
         dec tcnt+1
 :       dec tcnt
         jmp @p
-@hdr:   lda #$00                ; training, sent just before the header
+xs_hdr:    lda #$00                ; training, sent just before the header
         sta XBUF-2
         lda #$FF
         sta XBUF-1
@@ -1528,7 +1530,7 @@ rb_done:
 xs_ask:
         lda #3
         sta xs_try
-@t:     jsr xs_build
+@t:     jsr xs_build2       ; (xs_build, and drive_d.s's data)
         jsr xs_send
         lda #<Q_REPLY
         sta xs_quiet
@@ -1559,6 +1561,7 @@ xs_q:
         lda #0
         sta XQ_PAT
         sta XQ_PAT+1
+        sta XQ_SRC              ; (drive_d.s: data from C:\ in its place)
         rts
 
 ; Z set if XBUF+7.. holds 512 pattern bytes from seed A (and the reply is
