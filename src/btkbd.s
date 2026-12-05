@@ -27,7 +27,7 @@ KBD_STATEQ = $00
 KB_FAST    = 3                  ; frames between KEYS
 KB_SLOW    = 120                ; between STATEs, with no keyboard connected
 KB_CHECK   = 64                 ; KEYS, then a STATE
-BK_BUF     = $65F0              ; 16: the last KEYS reply's keys
+; BK_BUF ($65F0, 16 bytes): the last KEYS reply's keys (nesos.inc)
 bk_poll    = NET - 7            ; frames to the next KBD exchange
 bk_cnt     = NET - 6            ; KEYS to the next STATE
 bk_n       = NET - 5            ; keys in BK_BUF

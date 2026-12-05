@@ -144,6 +144,12 @@ find_cmd2:
         jsr find_cmd
         bcs @r                  ; not a command: ext_command
         stx nav_x
+        jsr d_check             ; a D:\ name: drive_d.s (in bank 4) did it
+        bcc :+
+        pla
+        pla
+        rts
+:       ldx nav_x
         cpx #4                  ; dir
         beq @dir
         lda nav_cwd
@@ -229,7 +235,7 @@ ext_command:
         pla
         pla
         jmp cmd_view
-:       lda #<ext_nesp          ; nesp32: its setup (setup.s, in bank 4)
+:       lda #<ext_nesp          ; nesp32: its setup (setup.s, in bank 3)
         ldx #>ext_nesp
         jsr word_is
         bne :+
@@ -239,7 +245,7 @@ ext_command:
         sta cf_vec
         lda #>setup_main
         sta cf_vec+1
-        lda #4
+        lda #3
         jmp call_far
 :       lda wordbuf             ; cd, cd.., cd\SYSTEM
         cmp #'c'
@@ -262,7 +268,18 @@ ext_command:
         pla
         pla
         jmp cmd_cd
-@apps:  jsr run_program         ; a program on the disk, by its name
+@apps:  lda #<xs_cmd            ; jacktest, xs (xs.s, in bank 4)
+        sta cf_vec
+        lda #>xs_cmd
+        sta cf_vec+1
+        lda #4
+        jsr call_far
+        lda xs_ran
+        beq @prog
+        pla
+        pla
+        rts
+@prog:  jsr run_program         ; a program on the disk, by its name
         bcs :+
         pla
         pla
@@ -298,6 +315,8 @@ ext_cd:      .byte "cd", 0
 ext_nesdiag: .byte "nesdiag", 0
 ext_view:    .byte "view", 0
 ext_nesp:    .byte "nesp32", 0
+ext_jack:    .byte "jacktest", 0
+ext_xs:      .byte "xs", 0
 
 ; ---- help ---------------------------------------------------------------------
 ; v1.7's help list, and a line for ours
@@ -338,16 +357,16 @@ help_find:
         pla
         jmp far_print_at
 @n:     inx
-        cpx #6
+        cpx #8
         bne @w
         sec
         rts
 
 ext_dir:  .byte "dir", 0
-ext_use_word_lo: .lobytes ext_cd, ext_tree, ext_date, ext_dir, ext_view, ext_nesp
-ext_use_word_hi: .hibytes ext_cd, ext_tree, ext_date, ext_dir, ext_view, ext_nesp
-ext_use_lo: .lobytes use_cd, use_tree, use_date, use_dir, use_view, use_nesp   ; fardata.s
-ext_use_hi: .hibytes use_cd, use_tree, use_date, use_dir, use_view, use_nesp
+ext_use_word_lo: .lobytes ext_cd, ext_tree, ext_date, ext_dir, ext_view, ext_nesp, ext_jack, ext_xs
+ext_use_word_hi: .hibytes ext_cd, ext_tree, ext_date, ext_dir, ext_view, ext_nesp, ext_jack, ext_xs
+ext_use_lo: .lobytes use_cd, use_tree, use_date, use_dir, use_view, use_nesp, use_jack, use_xs   ; fardata.s
+ext_use_hi: .hibytes use_cd, use_tree, use_date, use_dir, use_view, use_nesp, use_jack, use_xs
 
 ; ---- cd ------------------------------------------------------------------------
 ; cd [PATH], with PATH like cmd's: [C:][\]NAME, .., ., \  (one level deep)

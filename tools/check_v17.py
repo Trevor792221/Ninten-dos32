@@ -6,7 +6,7 @@
 NESOS v1.8 moved v1.7's code by a few bytes and stopped booting on a real
 console, so Ninten-dos 32 changes v1.7's code only by same-size patches and
 adds its own after it. This lists every byte that differs inside v1.7's
-used range of each bank (banks 0-3 must not differ at all; banks 4 and 5
+used range of each bank (banks 0-2 must not differ at all; banks 3-5
 were empty in v1.7 and hold Ninten-dos 32's code and tables), grouped into
 runs, with the nearest label, so each run can be checked against the
 patches the source names ("v1.7:" comments).
@@ -45,11 +45,11 @@ def main(new, old, lblpath="build/nesos.lbl"):
     b = open(old, 'rb').read()[16:]
     assert len(a) == len(b) == 8 * BANK
     bad = 0
-    for bank in range(4):
+    for bank in range(3):
         if a[bank * BANK:(bank + 1) * BANK] != b[bank * BANK:(bank + 1) * BANK]:
             print("bank %d differs from v1.7" % bank)
             bad += 1
-    for bank in range(4, 8):
+    for bank in range(3, 8):
         if a[bank * BANK + 0x3FE0:(bank + 1) * BANK] != b[bank * BANK + 0x3FE0:(bank + 1) * BANK]:
             print("bank %d's reset stub differs" % bank)
             bad += 1
@@ -70,7 +70,7 @@ def main(new, old, lblpath="build/nesos.lbl"):
                     i += 1
     for bank, addr, n in runs:
         print("bank %d $%04X %2d bytes  %s" % (bank, addr, n, near(lbl, addr)))
-    print("%d patched runs in v1.7's code; banks 0-3 and stubs %s"
+    print("%d patched runs in v1.7's code; banks 0-2 and stubs %s"
           % (len(runs), "identical" if not bad else "DIFFER"))
     return 1 if bad else 0
 

@@ -162,13 +162,13 @@ boot_cpu:
         PRINT " ok"
         rts
 
-boot_ram:
-        PRINT "2K ok"
-        rts
+boot_ram:                       ; v1.7: PRINT "2K ok" (the RAM found, memsize.s)
+        jmp boot_ram2
+        .res 7, $EA
 
-boot_wram:
-        PRINT "8K ok"
-        rts
+boot_wram:                      ; v1.7: PRINT "8K ok"
+        jmp boot_wram2
+        .res 7, $EA
 
 boot_video:
         ldx region

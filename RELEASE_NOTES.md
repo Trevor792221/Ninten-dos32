@@ -1,3 +1,239 @@
+## Ninten-dos 32 build 18
+
+### New: `D:\`, the SD card in XS-1
+
+XS-1's firmware (0.3, on the `hardware/external-storage` branch) keeps
+files on a microSD card. Its card is drive `D:\` now:
+
+* **`dir D:\`** lists the card's files (its `/ND32/` folder), their sizes and
+  the card's free space. `ls D:` too.
+* **`type D:\NAME`** shows a file as text (`cat` too).
+* **`cp D:\NAME [NAME]`** copies from the card to C:\, and **`cp NAME D:\[NAME]`**
+  from C:\ to the card. A program goes to the card as `NAME.NXE`, anything
+  else as `NAME.TXT`, unless the name says otherwise. A file already there
+  is replaced, on either drive, as `cp` does on C:\.
+* **`del D:\NAME`** and **`ren D:\OLD NEW`** (`rm`, `mv` too). A new name with
+  no extension keeps the old one's.
+* **`run D:\NAME`** runs a program of up to 512 bytes straight from the card.
+* `D:\NAME` with no extension finds `NAME`, `NAME.NXE` or `NAME.TXT` (`run`
+  tries `.NXE` first). C:\ names have no extension: `GAME.NXE` comes over
+  as `game`.
+* **A copy to C:\ can't leave it half done.** It goes into blocks of its
+  own and becomes the file once all of it has come. If it fails, or C:\
+  has no room for it, C:\ is left as it was. (When C:\ only has room once
+  the old copy is gone, the old copy goes first, as `cp` on C:\ does.)
+* **Files on the card get the right date:** the console sends XS-1 the
+  nesp32's clock after its hello.
+* Errors are said in words: `D:\ has no card`, `D:\: file not found`,
+  `D:\: the card is full`, `no XS-1: no answer on LOAD`, `C:\ is full (df)`.
+* The commands work from any folder. `help` has an `XS-1:` line.
+
+### Changed
+
+* **Bank 3 holds code now.** The `nesp32` setup screen moved there from
+  bank 4 to make room for `D:\` next to the XSP driver. Bank 3 starts with
+  the same copy of bank 6's tables as bank 4, and has the NMI's code at
+  `$BD00`. `tools/check_ovl.py` also checks that neither overlay bank calls
+  the other's code. Banks 0-2 are v1.7's byte for byte.
+* `D:\` uses the last 256 bytes of the file buffer (`$0700-$07FF`) while a
+  command runs, which the XSP driver leaves alone. No other RAM.
+
+### Tested
+
+* `tests/drive_d_test.py` runs the `D:\` commands on py65 against
+  `xs_test.py`'s model of XS-1, with the spec's file commands on a card
+  added (checked against XS-1's firmware): listings longer than one reply,
+  copies both ways with exact contents, a lost reply mid-copy, a full C:\
+  left as it was, replacing on both drives, rename, delete, `run`, a
+  program too big to run, a file not found, no card, no XS-1, and the date.
+* `tests/xs_shell_test.py` runs each `D:\` command at the prompt in the cynes
+  emulator with no XS-1, and checks that C:\'s `cp`, `type` and `del` are as
+  before.
+* All the other tests still pass.
+* **Not yet tried with a real XS-1**, nor its firmware on a Pico.
+
+### Download
+
+| File | What it is |
+|------|------------|
+| **`ninten-dos32-build18.nes`** | The ROM. Mapper 1 (MMC1 / SNROM), 128 KB PRG, 8 KB CHR-RAM, 8 KB battery PRG-RAM. |
+
+| | |
+|---|---|
+| Size | 131,088 bytes |
+| CRC32 | `AFA68A32` |
+| SHA-1 | `ea8ab96e46346021477d25ab382e703b4daa95e7` |
+
+---
+
+## Ninten-dos 32 build 17
+
+### New: the RAM is really counted at power-on
+
+Before, the self test checked every byte of 2 KB of internal RAM and 8 KB
+of cartridge RAM, but the sizes it showed were fixed text. Now they're
+found (`memsize.s`), so a console with expanded internal RAM shows it, and
+cartridge RAM that's smaller than it should be is caught.
+
+* **Internal RAM: 2, 4 or 8 KB.** Each 2 KB part of `$0000-$1FFF` gets a
+  marker, the last part first. A part that still holds its own marker is
+  real RAM, not the part below it repeated, as a stock NES's 2 KB is. The
+  markers only ever land on `$003F`, a byte nothing uses yet.
+* **The expansion is tested too:** RAM past `$07FF` gets the same tests as
+  the first 2 KB (`$55` and `$AA` in every byte, then a value of its own in
+  every byte, which catches two addresses on one byte). A fault stops the
+  console with `internal RAM error at $1200` and the like.
+* **Cartridge RAM must be all 8 KB.** A smaller chip repeated stops the
+  console with `cartridge WRAM error at $6800`. The markers are put back,
+  so the disk is untouched.
+* **The boot screen, the BIOS and the shell's first line show what was
+  found:** `ram ........ 8K ok`, `ram           8192 bytes ok` and
+  `RAM 16K` on a console with 8 KB inside. A stock console shows what it
+  did before.
+* Ninten-dos 32 still uses only the first 2 KB of internal RAM itself.
+
+### Tested
+
+* `tests/memsize_test.py` boots the ROM on py65 with MMC1 and 2 KB
+  (repeated), 4 KB and 8 KB of internal RAM, a stuck byte and two aliased
+  pages in the expansion, 2 KB of cartridge RAM, and checks the disk's bytes
+  are the same after the self test.
+* `tests/mmc1_boot.py` (all 256 mapper power-on states) runs in `make test`
+  now.
+* All the other tests still pass.
+
+### Download
+
+| File | What it is |
+|------|------------|
+| **`ninten-dos32-build17.nes`** | The ROM. Mapper 1 (MMC1 / SNROM), 128 KB PRG, 8 KB CHR-RAM, 8 KB battery PRG-RAM. |
+
+| | |
+|---|---|
+| Size | 131,088 bytes |
+| CRC32 | `895162C9` |
+| SHA-1 | `6f506cec32cd312fddfcae1abd030bd6baaae733` |
+
+---
+
+## Ninten-dos 32 build 16
+
+### Fixed: XS-1 and the Bluetooth keyboard shared 16 bytes
+
+Build 15 kept XS-1's settings and test counters at `$65F0-$65FF`. Build 14's
+Bluetooth keyboard already used those bytes for the keys it receives. So
+typing on a Bluetooth keyboard (even typing the `xs` command itself) could
+reset XS-1's timing profile, or in capitals scramble it, and running `xs`
+could garble keys not yet taken.
+
+* XS-1's 16 bytes are now the last 16 of the script buffer, `$7FB0-$7FBF`.
+* **A script can be up to 432 bytes** (it was 448); a longer one gets
+  `script too big (max 432)`.
+* `nesos.inc` now lists every part of `$6540-$65FF` and defines the
+  keyboard's buffer (`BK_BUF`), so it can't look spare again.
+* XS-1's settings start from the defaults once after updating, because
+  they're in a new place.
+
+### Tested
+
+* A 432-byte script runs and a 433-byte one is refused, with `$7FB0-$7FBF`
+  untouched (`tests/test_nesos.py`).
+* 21 keys from a Bluetooth keyboard leave `$7FB0-$7FBF` untouched
+  (`tests/nesp_test.py`).
+* `tests/xs_test.py` now takes XS-1's addresses from `nesos.inc` instead of
+  its own copy of them, and passes.
+* All the other tests still pass.
+
+### Download
+
+| File | What it is |
+|------|------------|
+| **`ninten-dos32-build16.nes`** | The ROM. Mapper 1 (MMC1 / SNROM), 128 KB PRG, 8 KB CHR-RAM, 8 KB battery PRG-RAM. |
+
+| | |
+|---|---|
+| Size | 131,088 bytes |
+| CRC32 | `E28CCB58` |
+| SHA-1 | `363271dba4d33077323f27054e20ecef8b157c1f` |
+
+---
+
+## Ninten-dos 32 build 15
+
+### New: speed tests for XS-1 on the tape jacks
+
+XS-1 is a storage board for the Family BASIC keyboard's data recorder jacks
+(SAVE and LOAD), with its own protocol, XSP. Its spec, wiring and
+speed-test firmware are on the `hardware/external-storage` branch. This
+build has the console's side of the speed tests.
+
+* **`jacktest`** is NESOS's `linktest`, renamed: it times the tones played
+  into LOAD and prints each one's frequency, skew and jitter. It first asks
+  XS-1 to play them; with no XS-1 it listens for a phone, as before.
+  `jacktest wide` adds 13, 16, 19 and 22 kHz.
+* **`jacktest out`** plays the same tones on SAVE (OUT0), and XS-1 sends back
+  what it measured. Nothing has measured that direction before.
+* **`xs`** says hello to XS-1: its firmware, whether it has a card, and the
+  timing both ways.
+* **`xs speed [N]`** reads N blocks of 512 bytes from XS-1 (default 10, up
+  to 30) and checks every byte; **`xs echo [N]`** sends 512 bytes and gets
+  them back. Both print good and bad blocks, how many were sent again, the
+  time XS-1's clock measured, and bytes a second.
+* **`xs stream [N]`** reads the blocks XS-1's `stream` command sends on its
+  own, with no requests.
+* **`xs stats`** shows what XS-1 has lost, and at which step.
+* **`xs profile 0|1`** or **`xs profile B E D`** sets the timing from XS-1 to
+  the console; **`xs up B D`** sets the console's own sending timing.
+
+How it works: every half cycle carries 2 bits by its length. The console
+reads with a 16-cycle polling loop and a table from count to symbol, built
+from the timing, and sends with cycle-counted delays (every half exactly
+`5 n + 33` cycles). `$4016` bit 2 stays set for the whole session. The NMI is
+off for a session, as for tape, so the clock catches up at the nesp32's next
+resync.
+
+### Fixed
+
+* **`tload` and `CLOAD` on a real keyboard.** To check B, v1.7 strobed the
+  pad with `$4016` bit 2 clear, which switches the keyboard's recorder input
+  off; on a real keyboard it then reads wrong for about a millisecond, so
+  the loaders never found the signal (NESOS v1.10 found and fixed this). The
+  strobe now keeps bit 2 set, and B is read every 4th time the search
+  restarts.
+
+### Changed
+
+* bank 4's code (`OVL`) starts on a page boundary, so the timed loops can be
+  kept on one page each. jacktest's 256-sample input copier is in bank 5,
+  run with `call_far`. `TAPE.SYS` includes `xs.s`.
+
+### Tested
+
+* `tests/xs_test.py` runs the driver on py65 against a model of XS-1 that
+  decodes the console's edges and answers at exact cycles: HELLO, 512-byte
+  PATTERN in both profiles at every phase of the polling loop, ECHO at two
+  up timings with every half checked to the cycle, a lost reply sent again,
+  no XS-1, SETPROFILE, edge wobble, and bit 2 never cleared.
+* `tests/xs_shell_test.py`: the commands, their help, and what they say
+  with no XS-1, in cynes. All the other tests still pass.
+* Not yet tried on a real console with XS-1. XS-1's firmware needs its
+  `TIME` command (firmware 0.2, on the hardware branch) for `xs speed` and
+  `xs echo`.
+
+### Download
+
+| File | What it is |
+|------|------------|
+| **`ninten-dos32-build15.nes`** | The ROM. Mapper 1 (MMC1 / SNROM), 128 KB PRG, 8 KB CHR-RAM, 8 KB battery PRG-RAM. |
+
+| | |
+|---|---|
+| Size | 131,088 bytes |
+| CRC32 | `24717CF8` |
+| SHA-1 | `55aac86542bbd9cb1e93cb460f5f44c3906fee11` |
+
+---
+
 ## Ninten-dos 32 build 14
 
 ### New: a Bluetooth keyboard

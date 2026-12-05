@@ -1,13 +1,13 @@
 # Ninten-dos 32
 
-[![Download beta build 14](https://img.shields.io/badge/Download-Beta%20build%2014%20(.nes)-f0a020?style=for-the-badge&logo=github)](https://github.com/Trevor792221/Ninten-dos32/raw/beta/ninten-dos32-build14.nes)
+[![Download beta build 18](https://img.shields.io/badge/Download-Beta%20build%2018%20(.nes)-f0a020?style=for-the-badge&logo=github)](https://github.com/Trevor792221/Ninten-dos32/raw/beta/ninten-dos32-build18.nes)
 
 The button gets the newest beta build from the `beta` branch. What changed
 in it is in [`RELEASE_NOTES.md`](RELEASE_NOTES.md).
 
 **Build numbers.** Every beta build has a number, one more than the build
-before. It's in the ROM's file name (`ninten-dos32-build14.nes`) and in what
-`ver` prints (`NINTEN-DOS 32 beta build 14`). The number is kept in the
+before. It's in the ROM's file name (`ninten-dos32-build18.nes`) and in what
+`ver` prints (`NINTEN-DOS 32 beta build 18`). The number is kept in the
 `BUILD` file. For a new beta build: add 1 to `BUILD`, run `make test`, then
 `make dist`. `make dist` puts the ROM in place of the last one and prints its
 CRC32 and SHA-1 for the release notes. Then update the button above, and
@@ -20,7 +20,7 @@ The nesp32 is an ESP32 on Wi-Fi that answers the console over a serial line,
 and Ninten-dos 32 uses it to keep its clock right.
 
 **Status: beta.** Builds go on the `beta` branch, with the ROM as
-[`ninten-dos32-build14.nes`](ninten-dos32-build14.nes) and what changed in
+[`ninten-dos32-build18.nes`](ninten-dos32-build18.nes) and what changed in
 [`RELEASE_NOTES.md`](RELEASE_NOTES.md). Nothing is released as stable until
 it has been tried on a real console.
 
@@ -35,6 +35,41 @@ it has been tried on a real console.
   console is busy until it's ready for them, so none are lost. A nesp32
   firmware with no keyboard service is said hello to again without it, and
   everything else works as before.
+* **`D:\`, the SD card in XS-1.** With XS-1 on the Family BASIC
+  keyboard's tape jacks, its card (its `/ND32/` folder) is drive `D:\`:
+
+  ```
+  dir D:\              the card's files, sizes and free space
+  type D:\README       a file as text (cat too)
+  cp D:\GAME           from the card to C:\ (as C:\game)
+  cp D:\GAME.NXE prog  ...under another name
+  cp notes D:\         from C:\ to the card (as NOTES.TXT; a program
+                       goes as NAME.NXE), replacing one there
+  del D:\OLD.TXT       delete (rm too)
+  ren D:\A.TXT B       rename (it keeps .TXT; mv too)
+  run D:\SPIN          run a program straight from the card
+  ```
+
+  Names on the card are 8.3; with no extension, `D:\NAME` finds `NAME`,
+  `NAME.NXE` or `NAME.TXT` (`run` tries `.NXE` first). C:\ names have no
+  extension, so `GAME.NXE` comes over as `game`. A copy to C:\ goes into
+  blocks of its own and becomes the file only once all of it has come, so
+  one that fails leaves C:\ as it was. The console sends the nesp32's
+  clock to XS-1, so files get the right date. `run D:\` takes programs of up
+  to 512 bytes (one block); a bigger one is `cp`'d to C:\ first. Each
+  command is one XSP session, with the NMI (and the status bar's clock) off
+  for it; between blocks it pauses to print. The commands work from any
+  folder. `help` has a line for it.
+* **Speed tests for XS-1 on the tape jacks.** XS-1 is a storage board for
+  the Family BASIC keyboard's SAVE and LOAD jacks (its spec, wiring and
+  firmware are on the `hardware/external-storage` branch). `jacktest` times
+  tones played into LOAD (NESOS's `linktest`, renamed), and `jacktest out`
+  plays them on SAVE for XS-1 to time. `xs` says hello to XS-1; `xs speed`,
+  `xs echo` and `xs stream` move 512-byte blocks and print bytes a second;
+  `xs stats` shows what XS-1 lost; `xs profile` and `xs up` set the timing.
+  `help xs` and `help jacktest` list the options.
+* **`tload` works on a real keyboard.** Checking B no longer switches the
+  recorder input off (NESOS v1.10's fix).
 * **`nesp32`: set up the nesp32 from the console.** No other ROM is needed
   to put the nesp32 on Wi-Fi or to pair a Bluetooth keyboard with it. The
   `nesp32` command opens a setup screen that shows the Wi-Fi state (the
@@ -240,9 +275,19 @@ py65.
 * `tests/famikey_test.py` checks that OUT0 rests high and falls once a frame,
   with and without a keyboard, and that the keyboard is found and lost when
   plugged in and out.
+* `tests/xs_test.py` runs the XSP driver on py65 against a model of XS-1 on
+  the tape jacks: requests and replies both ways, every half the console
+  sends checked to the cycle, every phase of the reader's polling loop, a
+  lost reply, no XS-1. `tests/xs_shell_test.py` checks `jacktest` and `xs` at
+  the prompt.
+* `tests/drive_d_test.py` runs the `D:\` commands on py65 against that model
+  with a card added (the spec's file commands, checked against XS-1's
+  firmware): listings of more than one reply, copies both ways with exact
+  contents, a lost reply mid-copy, a full C:\ left as it was, replacing on
+  both drives, rename, delete, `run`, no card, no XS-1, and the date sent.
 * NESOS's own tests all pass (shell, BASIC, tape, BIOS, boot from all MMC1
   power-on states, NES-Diag, vblank budget).
-* **Not yet done on hardware:** a real nesp32, a real console, the Family
+* **Not yet done on hardware:** XS-1, a real nesp32, a real console, the Family
   BASIC keyboard's probe through real wiring, and real reply times (the
   receiver waits up to 8.3 ms).
 
@@ -340,12 +385,22 @@ header). It has these parts:
   * The CHR-RAM upload happens with rendering off.
 * **Power-on self test.** Every boot checks the hardware before the OS
   starts, and the shell's first line reports the result
-  (`self test ok: CPU 2A03 RAM 10K`).
+  (`self test ok: CPU 2A03 RAM 10K`, internal and cartridge RAM together).
   * **Internal RAM** (2 KB): every byte gets `$55` and `$AA`, then a unique
     value per byte catches address-line faults. This test uses registers
     only, because the RAM it tests can't be trusted yet.
   * **Cartridge WRAM** (8 KB): the same `$55`/`$AA` test, but each byte is
     saved and put back, so the files in battery-backed RAM are kept.
+  * **How much RAM there is** (`memsize.s`). Each 2 KB part of
+    `$0000-$1FFF` and of `$6000-$7FFF` gets a marker, last part first; a
+    part that still holds its own marker is real RAM, not the one below it
+    repeated. So an expanded console's internal RAM is found as 4 or 8 KB
+    (a stock NES's 2 KB is repeated four times), and the RAM past `$07FF`
+    then gets the same `$55`/`$AA` and own-value tests. Cartridge RAM must
+    be all 8 KB, or the console stops with `cartridge WRAM error at $6800`;
+    its markers are put back, so the disk is kept. The boot screen, the BIOS
+    and the shell's first line show what was found (`RAM 16K` with 8 KB
+    inside). Ninten-dos 32 itself uses only the first 2 KB of internal RAM.
   * **CPU**: nine groups of instruction tests (loads, ADC, SBC, shifts,
     logic and BIT, compares, increment/decrement, addressing modes, stack and
     subroutines) compare results and N/V/Z/C flags with known values. It
@@ -679,7 +734,8 @@ How it works:
 
 A script is a file of commands, one per line; lines starting with `#` are
 comments. Run it with `sh FILE`, and press B to stop it. A script can be up to
-448 bytes, and scripts can't start other scripts.
+432 bytes (v1.7: 448; the last 16 bytes of its buffer hold XS-1's
+settings), and scripts can't start other scripts.
 
 If a file named `autorun` exists, it runs at boot, which is a handy way to
 set the clock, pick a theme or start background programs. Hold any controller
@@ -746,7 +802,9 @@ tests/            emulator-driven end-to-end tests + hardware checks
 | `$63C0-$63EB` | Family BASIC keyboard scan buffers and character queue |
 | `$63EC-$63FF` | far.s's count, each task's bank (`task_bank`), the nesp32 mailbox |
 | `$6400-$7DFF` | NOSFS: header (two reserved bytes hold the BIOS settings), 16-entry directory, 48-entry FAT, 48 × 128-byte blocks |
-| `$7E00-$7FFF` | running script (448 B), grep pattern, previous command line |
+| `$7E00-$7FAF` | running script (432 B) |
+| `$7FB0-$7FBF` | XS-1's settings and test counters (`xs.s`) |
+| `$7FC0-$7FFF` | grep pattern, previous command line |
 | `$8000-$BFFF` | PRG bank 6: font, data, shell |
 | `$C000-$FFFF` | PRG bank 7: kernel, BASIC |
 

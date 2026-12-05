@@ -7,11 +7,11 @@
 ; power-off.  While this runs, the hello asks for NET too (net_cfg); every
 ; hello asks for HTTP and KBD (btkbd.s), so a keyboard paired here types.
 ;
-; This is code in bank 4 (banks.s): it calls only bank 7's routines, which
+; This is code in bank 3 (banks.s): it calls only bank 7's routines, which
 ; read the copy of bank 6's tables at the start of bank 4.  Its exchanges go
 ; through the mailbox (mailbox.s), as every exchange is the NMI's.
 ; ---------------------------------------------------------------------------
-.segment "OVL"
+.segment "OVL3"
 
 NET_STATUS  = $00               ; NET's ops
 NET_SCAN    = $01

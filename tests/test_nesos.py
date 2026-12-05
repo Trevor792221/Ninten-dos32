@@ -241,6 +241,20 @@ class Files(unittest.TestCase):
         self.assertEqual(s.run('cat todo')[:3], ['buy milk', 'call bob', 'buy eggs'])
         self.assertEqual(s.run('ls')[:2], ['notes     27', 'todo      27'])
 
+    def test_script_size_and_xs_bytes(self):
+        # 432 bytes at most: the script buffer's last 16 are XS-1's ($7FB0)
+        s = Sim()
+        for i in range(16):
+            s.nes[0x7FB0 + i] = 0xA0 + i
+        body = (b'# ' + b'x' * 60 + b'\n') * 6               # 378 bytes
+        body += b'#' * (432 - len(body) - 17) + b'\necho script ran\n'
+        self.assertEqual(len(body), 432)
+        s.put_file('big', body)
+        s.put_file('big2', body + b'#')
+        self.assertEqual(s.run('sh big', settle=60)[0], 'script ran')
+        self.assertEqual(s.run('sh big2')[0], 'script too big (max 432)')
+        self.assertEqual([s.nes[0x7FB0 + i] for i in range(16)], [0xA0 + i for i in range(16)])
+
     def test_scripts_and_autorun(self):
         s = Sim()
         s.run('edit hi')

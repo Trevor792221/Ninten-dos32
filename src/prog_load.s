@@ -10,6 +10,7 @@ run_program:
         bcc :+
         rts
 :       jsr fs_load             ; FILEBUF, fsize
+run_loaded:                     ; (run D:\NAME: FILEBUF, fsize and wordbuf set)
         lda FILEBUF             ; "NX", version 1
         cmp #'N'
         bne @notprog

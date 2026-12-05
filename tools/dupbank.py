@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Copy bank 6's tables and its NMI code to bank 4 (see src/banks.s).
+"""Copy bank 6's tables and its NMI code to banks 3 and 4 (see src/banks.s).
 
 While a task runs code in bank 4, the NMI and bank 7's routines still read
 bank 6's addresses: its FONT and RODATA ($8000 to where RODATA ends, which
@@ -19,8 +19,9 @@ if 'NMI6' in seg and not (0xBD00 <= seg['NMI6'][0] and seg['NMI6'][1] <= 0xBFE0)
     sys.exit("dupbank: NMI6 is not inside $BD00-$BFDF")
 rom = bytearray(open(rom_path, 'rb').read())
 H, B = 16, 0x4000
-for lo, hi in ((0x8000, 0x94EA), (0xBD00, 0xBFE0)):
-    a, b = lo - 0x8000, hi - 0x8000
-    rom[H + 4 * B + a:H + 4 * B + b] = rom[H + 6 * B + a:H + 6 * B + b]
+for bank in (3, 4):
+    for lo, hi in ((0x8000, 0x94EA), (0xBD00, 0xBFE0)):
+        a, b = lo - 0x8000, hi - 0x8000
+        rom[H + bank * B + a:H + bank * B + b] = rom[H + 6 * B + a:H + 6 * B + b]
 open(rom_path, 'wb').write(rom)
-print("dupbank: bank 6 $8000-$94E9 and $BD00-$BFDF copied to bank 4")
+print("dupbank: bank 6 $8000-$94E9 and $BD00-$BFDF copied to banks 3 and 4")

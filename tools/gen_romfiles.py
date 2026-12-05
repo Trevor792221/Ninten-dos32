@@ -27,7 +27,7 @@ import sys
 # OS file -> source files whose code it is
 FILES = {
     'KERNEL':   ['src/kernel.s', 'src/ext.s', 'src/banks.s', 'src/main.s', 'src/nesos.inc'],
-    'POST':     ['src/post.s'],
+    'POST':     ['src/post.s', 'src/memsize.s'],
     'BOOT':     ['src/boot.s'],
     'BIOS':     ['src/bios.s', 'src/bios2.s'],
     'VIDEO':    ['src/video.s'],
@@ -38,7 +38,7 @@ FILES = {
                  'src/fetch_b.s', 'src/mailbox.s', 'src/mailbox_req.s',
                  'src/setup.s', 'src/btkbd.s'],
     'FS':       ['src/fs.s'],
-    'TAPE':     ['src/tape.s'],
+    'TAPE':     ['src/tape.s', 'src/xs.s', 'src/drive_d.s'],
     'SHELL':    ['src/shell.s', 'src/commands.s', 'src/nav.s', 'src/fardata.s',
                  'src/install.s', 'src/install_more.s', 'src/install_data.s',
                  'src/install_msgs.s'],

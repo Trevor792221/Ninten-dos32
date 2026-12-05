@@ -32,3 +32,6 @@
         .include "banks.s"
         .include "setup.s"
         .include "btkbd.s"
+        .include "memsize.s"
+        .include "xs.s"
+        .include "drive_d.s"

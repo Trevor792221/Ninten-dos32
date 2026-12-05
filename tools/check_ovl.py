@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Check that bank 4's code (the OVL segment) uses nothing of bank 6's.
+"""Check that banks 3 and 4's code (OVL3, OVL) uses nothing of bank 6's,
+nor of the other overlay bank's.
 
 Code in bank 4 runs with bank 4 at $8000 (src/banks.s), so it can use bank
 7's routines and data, its own, and what bank 4 has a copy of (bank 6's
@@ -38,8 +39,8 @@ def walk(path, state, out):
         if m:
             state[0] = m.group(1)
             continue
-        if state[0] == 'OVL' and code.strip():
-            out.append((os.path.relpath(path, ROOT), n, code))
+        if state[0] in ('OVL', 'OVL3') and code.strip():
+            out.append((os.path.relpath(path, ROOT), n, code, state[0]))
 
 
 def main():
@@ -55,10 +56,12 @@ def main():
     # bank 6's segments that bank 4 has no copy of (cfg/nesos.cfg's PRG0:
     # FONT, RODATA and NMI6 it has)
     bank6_only = {'SHELL', 'SHELL2'}
+    # and each overlay bank's code can't call the other's
+    other = {'OVL': 'OVL3', 'OVL3': 'OVL'}
     lines = []
     walk(find('main.s'), ['CODE'], lines)
     bad = 0
-    for f, n, code in lines:
+    for f, n, code, mine in lines:
         m = re.match(r'\s*(?:[@\w]+:)?\s*([a-z]{3})\s+(.*)', code)
         if not m:
             continue
@@ -66,11 +69,15 @@ def main():
             if name not in syms:
                 continue
             sg, a = syms[name]
-            if sg not in bank6_only:
+            if sg in bank6_only:
+                why = 'bank 6 only'
+            elif sg == other[mine]:
+                why = 'the other overlay bank'
+            else:
                 continue
-            print('%s:%d: %s is $%04X in %s, bank 6 only: %s' % (f, n, name, a, sg, code.strip()))
+            print('%s:%d: %s is $%04X in %s, %s: %s' % (f, n, name, a, sg, why, code.strip()))
             bad += 1
-    print('check_ovl: %d lines of bank 4 code, %d use bank 6' % (len(lines), bad))
+    print('check_ovl: %d lines of bank 3 and 4 code, %d use what their bank lacks' % (len(lines), bad))
     return 1 if bad else 0
 
 

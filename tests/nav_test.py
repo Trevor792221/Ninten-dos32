@@ -98,7 +98,7 @@ class Folders(unittest.TestCase):
         self.assertEqual(out[:3], ['the nesp32 link on port 2:', 'the network clock, its setup', 'and a Bluetooth keyboard'])
         self.assertRegex(out[3], r'^in the ROM at:$')
         self.assertRegex(out[4], r'^[0-7]:[0-9A-F]{4}-[0-9A-F]{4} [0-7]:[0-9A-F]{4}-[0-9A-F]{4}$')
-        self.assertTrue(any(re.search(r'\b4:[0-9A-F]{4}-', l) for l in out[4:7]), out)   # the setup, in bank 4
+        self.assertTrue(any(re.search(r'\b3:[0-9A-F]{4}-', l) for l in out[4:7]), out)   # the setup, in bank 3
         self.assertTrue(any('7:FE00-FF' in l for l in out[4:8]), out)   # the serial routines
         self.assertTrue(any(re.match(r'^size \d+ bytes$', l) for l in out[5:10]), out)
         self.assertEqual(self.run_('cat font.chr')[:3], ['the 8x8 font, put in CHR-RAM', 'at power-on',

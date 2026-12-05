@@ -106,8 +106,7 @@ bios2:
         lda bios_mhz_hi,x
         sta ptr1+1
         jsr print_str
-        PRINT {KEY_NL, "ram           2048 bytes ok", KEY_NL}
-        PRINT {"cart ram      8192 bytes ok", KEY_NL}
+        jsr bios_mem            ; the RAM found (memsize.s)
         PRINT {"self test     passed", KEY_NL}
         PRINT "disk free     "
         lda fs_fresh            ; keep "disk formatted" for the banner

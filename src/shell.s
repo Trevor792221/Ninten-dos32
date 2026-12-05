@@ -11,7 +11,8 @@ shell_main:
         PRINT {"NINTEN-DOS 32 for the NES.", KEY_NL}
         PRINT "self test ok: CPU "
         jsr print_cpu
-        PRINT {" RAM 10K", KEY_NL}
+        jsr shell_ram           ; v1.7: PRINT {" RAM 10K", KEY_NL} (memsize.s)
+        .res 10, $EA
         lda fs_fresh
         beq :+
         PRINT {"disk formatted", KEY_NL}

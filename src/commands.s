@@ -265,7 +265,7 @@ run_script_named:
         cmp #<SCRIPTMAX
         bcc @fits
         beq @fits
-@big:   PRINT {"script too big (max 448)", KEY_NL}
+@big:   PRINT {"script too big (max 432)", KEY_NL}
         rts
 @fits:  jsr fbuf_start          ; copy FILEBUF -> SCRIPTBUF
         lda #<SCRIPTBUF

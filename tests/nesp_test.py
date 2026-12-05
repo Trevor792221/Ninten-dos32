@@ -581,6 +581,17 @@ class BtKeyboard(unittest.TestCase):
             c.frame()
         self.assertEqual(got + self.kbq(c), b'abcdefghijklmnopqrstuvwxyz')
 
+    def test_keys_leave_xs1_alone(self):
+        # build 15 kept XS-1's settings at $65F0, the keys' buffer
+        line = Keys(b'XS profile 0123456789')
+        c = Console(line)
+        for i in range(16):
+            c.m[0x7FB0 + i] = 0xA0 + i                  # XS-1's (nesos.inc XSW)
+        for _ in range(600):
+            c.frame()
+            self.kbq(c)
+        self.assertEqual(list(c.m[0x7FB0:0x7FC0]), [0xA0 + i for i in range(16)])
+
     def test_controller_keys(self):
         line = Keys(bytes([0x11, 0x12, 0x13, 0x14, 0x1B, 0x17, 0x18, 0x08, 0x09]))
         c = Console(line)
